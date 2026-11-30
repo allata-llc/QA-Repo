@@ -1,6 +1,15 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const { Given, When, Then } = require('@cucumber/cucumber');
 const { createUniqueCorrelationId } = require('../support/cope-pipeline');
+const {
+  chunk,
+  classifyResults,
+  formatSummary,
+  loadAddresses,
+  toGatewayRequests,
+  workbookPaths
+} = require('../support/cope-batch');
 
 const POLL_INTERVAL_MS = 15 * 1000;
 const MAX_NOT_FOUND_POLLS = 8;
@@ -50,45 +59,28 @@ Given('the Cope gateway integration is configured', function () {
   log(`Gateway configured: ${this.copeConfig.submitUrl}`);
 });
 
-When('I submit a property request through the cope gateway with client reference {string}, address line1 {string}, city {string}, state {string}, zip code {string} and county {string}',
-  async function (clientRef, line1, city, state, zipCode, county) {
-    const token = await getAccessToken(this.copeConfig);
-    const body = {
-      callbackUrl: this.copeConfig.callbackUrl,
-      requests: [
-        {
-          clientRef: createUniqueCorrelationId(clientRef),
-          locationNo: 1,
-          buildingNo: 1,
-          maxAgeDays: 365,
-          address: { line1, city, state, postalCode: zipCode, county }
-        }
-      ]
-    };
-
-    log(`Submitting property request "${body.requests[0].clientRef}"...`);
-    const response = await fetch(this.copeConfig.submitUrl, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    const text = await response.text();
-    assert.ok(response.ok, `Submit failed: HTTP ${response.status} ${text}`);
-
-    const submit = JSON.parse(text);
-    assert.ok(submit.status_url, `Submit response has no status_url: ${text}`);
-    this.copeStatusUrl = submit.status_url;
-    log(`Accepted with lookup id ${submit.lookup_id}.`);
+async function submitRequests(config, requests) {
+  const token = await getAccessToken(config);
+  const response = await fetch(config.submitUrl, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ callbackUrl: config.callbackUrl, requests })
   });
+  const text = await response.text();
+  assert.ok(response.ok, `Submit failed: HTTP ${response.status} ${text}`);
 
-Then('the cope orchestration completes within {int} seconds', { timeout: 20 * 60 * 1000 }, async function (timeoutSeconds) {
-  const deadline = Date.now() + timeoutSeconds * 1000;
-  let status = null;
+  const submit = JSON.parse(text);
+  assert.ok(submit.status_url, `Submit response has no status_url: ${text}`);
+  log(`Accepted ${requests.length} address(es) with lookup id ${submit.lookup_id}.`);
+  return submit.status_url;
+}
+
+async function pollUntilCompleted(config, statusUrl, deadline) {
   let notFoundCount = 0;
 
   while (Date.now() < deadline) {
-    const token = await getAccessToken(this.copeConfig);
-    const response = await fetch(this.copeStatusUrl, { headers: { Authorization: `Bearer ${token}` } });
+    const token = await getAccessToken(config);
+    const response = await fetch(statusUrl, { headers: { Authorization: `Bearer ${token}` } });
     // A 404 right after submit can mean the orchestration is not registered yet; allow a short window.
     if (response.status === 404 && notFoundCount < MAX_NOT_FOUND_POLLS) {
       notFoundCount++;
@@ -96,17 +88,83 @@ Then('the cope orchestration completes within {int} seconds', { timeout: 20 * 60
       await sleep(POLL_INTERVAL_MS);
       continue;
     }
-    assert.ok(response.ok, `Status poll failed: HTTP ${response.status} at ${this.copeStatusUrl}`);
-    status = await response.json();
+    assert.ok(response.ok, `Status poll failed: HTTP ${response.status} at ${statusUrl}`);
+    const status = await response.json();
     log(`runtimeStatus=${status.runtimeStatus} phase=${status.customStatus?.phase ?? 'n/a'}`);
 
-    if (status.runtimeStatus === 'Completed') break;
+    if (status.runtimeStatus === 'Completed') return status;
     assert.ok(!TERMINAL_FAILURE_STATES.includes(status.runtimeStatus), `Orchestration ended as ${status.runtimeStatus}`);
     await sleep(POLL_INTERVAL_MS);
   }
 
-  assert.equal(status?.runtimeStatus, 'Completed', `Orchestration did not complete within ${timeoutSeconds}s`);
-  this.copeResult = status.customStatus;
+  assert.fail(`Orchestration did not complete before the deadline: ${statusUrl}`);
+}
+
+When('I submit a property request through the cope gateway with client reference {string}, address line1 {string}, city {string}, state {string}, zip code {string} and county {string}',
+  async function (clientRef, line1, city, state, zipCode, county) {
+    const request = {
+      clientRef: createUniqueCorrelationId(clientRef),
+      locationNo: 1,
+      buildingNo: 1,
+      maxAgeDays: 365,
+      address: { line1, city, state, postalCode: zipCode, county }
+    };
+
+    log(`Submitting property request "${request.clientRef}"...`);
+    this.copeStatusUrls = [await submitRequests(this.copeConfig, [request])];
+    this.copeSubmittedCount = 1;
+  });
+
+When('I submit the addresses from the cope results workbooks through the cope gateway', { timeout: 5 * 60 * 1000 }, async function () {
+  const files = workbookPaths();
+  const addresses = await loadAddresses(files);
+  assert.ok(addresses.length > 0, `No addresses found in ${files.join(', ')}`);
+  log(`Loaded ${addresses.length} unique address(es) from ${files.length} workbook(s).`);
+
+  const batchSize = Number(process.env.COPE_BATCH_SIZE || 50);
+  this.copeStatusUrls = [];
+  for (const batch of chunk(toGatewayRequests(addresses), batchSize)) {
+    this.copeStatusUrls.push(await submitRequests(this.copeConfig, batch));
+  }
+  this.copeSubmittedCount = addresses.length;
+});
+
+Then('the cope orchestration completes within {int} seconds', { timeout: 20 * 60 * 1000 }, async function (timeoutSeconds) {
+  assert.ok(this.copeStatusUrls?.length, 'No submission to poll - the submit step has not run');
+  const deadline = Date.now() + timeoutSeconds * 1000;
+
+  const statuses = [];
+  for (const statusUrl of this.copeStatusUrls) {
+    statuses.push(await pollUntilCompleted(this.copeConfig, statusUrl, deadline));
+  }
+
+  this.copeStatuses = statuses;
+  this.copeResult = {
+    succeeded: statuses.reduce((sum, status) => sum + (status.customStatus?.succeeded ?? 0), 0),
+    failed: statuses.reduce((sum, status) => sum + (status.customStatus?.failed ?? 0), 0)
+  };
+});
+
+Then('the cope results are classified as successful, unmatched or failed', function () {
+  assert.ok(this.copeStatuses, 'No orchestration result - the completion step has not run');
+  const results = this.copeStatuses.flatMap(status => status.output?.results ?? []);
+  const buckets = classifyResults(results);
+  const summary = formatSummary(buckets, this.copeSubmittedCount);
+  console.log(`\n[cope-gateway] Result summary\n${summary}\n`);
+
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const rows = ['successful', 'unmatched', 'failed'].map(outcome => `| ${outcome} | ${buckets[outcome].length} |`);
+    const detail = ['unmatched', 'failed'].flatMap(outcome =>
+      buckets[outcome].map(entry => `| ${outcome} | ${entry.label} | ${entry.reason} |`));
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+      '### Cope gateway results', '', '| Outcome | Count |', '| --- | --- |', ...rows, '',
+      ...(detail.length ? ['| Outcome | Address | Reason |', '| --- | --- | --- |', ...detail, ''] : [])
+    ].join('\n'));
+  }
+
+  this.copeBuckets = buckets;
+  const classified = buckets.successful.length + buckets.unmatched.length + buckets.failed.length;
+  assert.equal(classified, this.copeSubmittedCount, 'Every submitted address must come back with a result');
 });
 
 Then('the cope orchestration reports {int} succeeded and {int} failed', function (succeeded, failed) {
