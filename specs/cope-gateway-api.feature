@@ -30,13 +30,27 @@ Feature: Cope gateway API contract
     And the error response does not leak internal details
 
     Examples:
-      | payload             |
-      | malformed-json      |
-      | missing-requests    |
-      | empty-requests      |
-      | requests-not-a-list |
-      | missing-address     |
-      | missing-line1       |
+      | payload                  |
+      | malformed-json           |
+      | empty-body               |
+      | body-is-a-json-array     |
+      | missing-requests         |
+      | empty-requests           |
+      | requests-not-a-list      |
+      | too-many-requests        |
+      | missing-address          |
+      | missing-line1            |
+      | missing-client-ref       |
+      | missing-max-age-days     |
+      | blank-line1              |
+      | blank-city               |
+      | blank-postal-code        |
+      | over-length-line1        |
+      | over-length-client-ref   |
+      | over-length-callback-url |
+      | negative-max-age-days    |
+      | location-no-not-a-number |
+      | oversized-body           |
 
   @ssrf
   Scenario Outline: Unsafe callback URLs are rejected
@@ -52,12 +66,7 @@ Feature: Cope gateway API contract
       | http://192.168.1.10/hook                   |
       | http://169.254.169.254/latest/meta-data/   |
       | file:///etc/passwd                         |
-
-    # The existing end-to-end scenarios submit with a localhost callback and are accepted.
-    @known-gap
-    Examples:
-      | callbackUrl            |
-      | http://localhost:5173/ |
+      | http://localhost:5173/                     |
 
   @polling
   Scenario: A valid payload returns 202 with a lookup id and a status URL
@@ -65,17 +74,29 @@ Feature: Cope gateway API contract
     Then the gateway responds with status 202
     And the response contains a lookup id and a status URL
 
-  # Polling straight after submit has been seen to return 404 before the orchestration registers.
-  @polling @known-gap
-  Scenario: The polling id resolves immediately after submit
+  # The dispatcher starts the orchestration only when it picks the message up, so polling can
+  # return 404 for a short while after the 202; the wait is bounded rather than immediate.
+  @polling
+  Scenario: The polling id resolves to an orchestration within 60 seconds of submit
     Given I have submitted a valid property request to the gateway
-    Then polling the status URL once returns a pending, running or completed orchestration
+    Then polling the status URL returns a pending, running or completed orchestration within 60 seconds
 
   @polling
   Scenario: Polling an unknown lookup id returns 404
     Given I have submitted a valid property request to the gateway
     When I poll the status URL with a lookup id that does not exist
     Then the gateway responds with status 404
+
+  @polling
+  Scenario: Polling a malformed lookup id returns 404 and not a server error
+    Given I have submitted a valid property request to the gateway
+    When I poll the status URL with each of these malformed lookup ids:
+      | lookupId        |
+      | not-a-guid      |
+      | sql-injection   |
+      | path-traversal  |
+      | very-long-id    |
+    Then every poll responds with status 404 and does not leak internal details
 
   @cache
   Scenario: The same address submitted twice is served from the cache

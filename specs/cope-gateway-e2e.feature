@@ -13,8 +13,8 @@ Feature: Cope pipeline end-to-end through the gateway
     And the cope orchestration reports 1 succeeded and 0 failed
 
   @headless @batch
-  Scenario: Submit five workbook addresses and report successful, unmatched and failed counts
-    When I submit these addresses from the cope results workbooks through the cope gateway:
+  Scenario: Submit five master-file addresses and report successful, unmatched and failed counts
+    When I submit these addresses from the master address file through the cope gateway:
       | address                                         | outcome    | reason                  |
       | 211 EAST 203RD STREET                           | successful |                         |
       | 75 BROAD STREET                                 | successful |                         |

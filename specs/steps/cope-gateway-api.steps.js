@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Given, When, Then } = require('@cucumber/cucumber');
 const { createUniqueCorrelationId } = require('../support/cope-pipeline');
-const { selectAddresses, toGatewayRequests } = require('../support/cope-batch');
+const { selectAddresses, selectById, toGatewayRequests } = require('../support/cope-batch');
 const {
   buildSubmitBody,
   getAccessToken,
@@ -10,16 +10,51 @@ const {
   parseJson,
   pollUntilCompleted,
   rawRequest,
+  sleep,
   submitRequests
 } = require('../support/cope-gateway');
 
 const COMPLETION_TIMEOUT_MS = 15 * 60 * 1000;
-const NEW_YORK = { city: 'NEW YORK', state: 'NY', postalCode: '10004' };
+// Master record used as the base for every request; tests override line1 or other fields as needed.
+const [BASE_ADDRESS] = selectById(['NY-NYC-001']);
+const { id: _id, ...BASE_ADDRESS_FIELDS } = BASE_ADDRESS;
 
 // Anything that looks like a stack trace, a connection string or an internal file path.
 const LEAK_PATTERN = /traceback|stack\s?trace|\bat\s+\S+\s+\(.*:\d+:\d+\)|\.(cs|py|js|ts):\d+|accountkey|sharedaccesskey|endpoint=sb:|defaultendpointsprotocol|System\.[A-Z]\w+Exception/i;
 
+const validRow = (n = 1) => ({
+  clientRef: `api-test-${n}`,
+  locationNo: n,
+  buildingNo: 1,
+  maxAgeDays: 365,
+  address: { ...BASE_ADDRESS_FIELDS }
+});
+const withAddress = overrides => ({ ...validRow(), address: { ...validRow().address, ...overrides } });
+const withoutField = field => { const row = validRow(); delete row[field]; return row; };
+const bodyWith = (config, ...rows) => JSON.stringify({ callbackUrl: config.callbackUrl, requests: rows });
+
+const MALFORMED_LOOKUP_IDS = {
+  'not-a-guid': 'not-a-guid',
+  'sql-injection': "%27%20OR%201%3D1--",
+  'path-traversal': '..%2F..%2Fhost%2Fadmin',
+  'very-long-id': 'a'.repeat(300)
+};
+
 const INVALID_PAYLOADS = {
+  'empty-body': () => '',
+  'body-is-a-json-array': () => '[]',
+  'too-many-requests': config => bodyWith(config, ...Array.from({ length: 201 }, (_, i) => validRow(i + 1))),
+  'missing-client-ref': config => bodyWith(config, withoutField('clientRef')),
+  'missing-max-age-days': config => bodyWith(config, withoutField('maxAgeDays')),
+  'blank-line1': config => bodyWith(config, withAddress({ line1: '   ' })),
+  'blank-city': config => bodyWith(config, withAddress({ city: '   ' })),
+  'blank-postal-code': config => bodyWith(config, withAddress({ postalCode: '   ' })),
+  'over-length-line1': config => bodyWith(config, withAddress({ line1: 'A'.repeat(201) })),
+  'over-length-client-ref': config => bodyWith(config, { ...validRow(), clientRef: 'C'.repeat(101) }),
+  'over-length-callback-url': () => JSON.stringify({ callbackUrl: `https://example.com/${'a'.repeat(200)}`, requests: [validRow()] }),
+  'negative-max-age-days': config => bodyWith(config, { ...validRow(), maxAgeDays: -1 }),
+  'location-no-not-a-number': config => bodyWith(config, { ...validRow(), locationNo: 'one' }),
+  'oversized-body': config => bodyWith(config, { ...validRow(), clientRef: 'X'.repeat(2 * 1024 * 1024) }),
   'malformed-json': () => '{"callbackUrl": "https://example.com/hook", "requests": [',
   'missing-requests': config => JSON.stringify({ callbackUrl: config.callbackUrl }),
   'empty-requests': config => JSON.stringify({ callbackUrl: config.callbackUrl, requests: [] }),
@@ -28,17 +63,11 @@ const INVALID_PAYLOADS = {
     callbackUrl: config.callbackUrl,
     requests: [{ clientRef: 'api-test', locationNo: 1, buildingNo: 1, maxAgeDays: 365 }]
   }),
-  'missing-line1': config => JSON.stringify({
-    callbackUrl: config.callbackUrl,
-    requests: [{
-      clientRef: 'api-test', locationNo: 1, buildingNo: 1, maxAgeDays: 365,
-      address: { city: 'NEW YORK', state: 'NY', postalCode: '10004', county: 'New York' }
-    }]
-  })
+  'missing-line1': config => bodyWith(config, withAddress({ line1: undefined }))
 };
 
-function requestFor(line1, clientRef = 'api-test', location = NEW_YORK) {
-  return toGatewayRequests([{ clientRef: createUniqueCorrelationId(clientRef), line1, ...location }])[0];
+function requestFor(line1, clientRef = 'api-test') {
+  return toGatewayRequests([{ ...BASE_ADDRESS, clientRef: createUniqueCorrelationId(`${clientRef}-${BASE_ADDRESS.id}`), line1 }])[0];
 }
 
 async function tokenFor(world, credentials) {
@@ -49,7 +78,7 @@ async function tokenFor(world, credentials) {
 
 async function postSubmit(world, { token, body, callbackUrl } = {}) {
   const config = world.copeConfig;
-  const payload = body ?? buildSubmitBody(config, [requestFor('75 BROAD STREET')], callbackUrl);
+  const payload = body ?? buildSubmitBody(config, [requestFor(BASE_ADDRESS.line1)], callbackUrl);
   world.apiResponse = await rawRequest(config.submitUrl, { method: 'POST', token, body: payload });
   world.apiSubmit = parseJson(world.apiResponse.text);
   log(`POST ${config.submitUrl} -> HTTP ${world.apiResponse.status}`);
@@ -80,7 +109,7 @@ When('I POST the {string} payload to the gateway', async function (payloadName) 
 });
 
 Given('I have submitted a valid property request to the gateway', async function () {
-  this.apiSubmitted = await submitRequests(this.copeConfig, [requestFor('75 BROAD STREET')]);
+  this.apiSubmitted = await submitRequests(this.copeConfig, [requestFor(BASE_ADDRESS.line1)]);
 });
 
 When('I poll the status URL using {string}', async function (credentials) {
@@ -92,6 +121,25 @@ When('I poll the status URL with a lookup id that does not exist', async functio
   assert.ok(statusUrl.includes(lookupId), 'The status URL does not contain the lookup id');
   const unknownUrl = statusUrl.replace(lookupId, randomUUID());
   this.apiResponse = await rawRequest(unknownUrl, { token: await getAccessToken(this.copeConfig) });
+});
+
+When('I poll the status URL with each of these malformed lookup ids:', async function (table) {
+  const { statusUrl, lookupId } = this.apiSubmitted;
+  const token = await getAccessToken(this.copeConfig);
+  this.apiPolls = [];
+  for (const { lookupId: name } of table.hashes()) {
+    const id = MALFORMED_LOOKUP_IDS[name];
+    assert.ok(id, `Unknown malformed lookup id "${name}"`);
+    const response = await rawRequest(statusUrl.replace(lookupId, id), { token });
+    this.apiPolls.push({ name, ...response });
+  }
+});
+
+Then('every poll responds with status 404 and does not leak internal details', function () {
+  for (const poll of this.apiPolls) {
+    assert.equal(poll.status, 404, `Polling "${poll.name}" returned HTTP ${poll.status}: ${poll.text}`);
+    assert.ok(!LEAK_PATTERN.test(poll.text), `Polling "${poll.name}" exposes internal details: ${poll.text}`);
+  }
 });
 
 Then('the gateway responds with status {int}', function (expectedStatus) {
@@ -112,10 +160,19 @@ Then('the response contains a lookup id and a status URL', function () {
   assert.ok(this.apiSubmit?.status_url, `No status_url in: ${this.apiResponse.text}`);
 });
 
-Then('polling the status URL once returns a pending, running or completed orchestration', async function () {
-  const response = await rawRequest(this.apiSubmitted.statusUrl, { token: await getAccessToken(this.copeConfig) });
-  assert.equal(response.status, 200, `Expected the polling id to resolve at once but got HTTP ${response.status}`);
-  assert.ok(['Pending', 'Running', 'Completed'].includes(parseJson(response.text)?.runtimeStatus), response.text);
+Then('polling the status URL returns a pending, running or completed orchestration within {int} seconds', { timeout: 3 * 60 * 1000 }, async function (seconds) {
+  const token = await getAccessToken(this.copeConfig);
+  const deadline = Date.now() + seconds * 1000;
+  let last;
+  while (Date.now() < deadline) {
+    last = await rawRequest(this.apiSubmitted.statusUrl, { token });
+    if (last.status === 200) {
+      assert.ok(['Pending', 'Running', 'Completed'].includes(parseJson(last.text)?.runtimeStatus), last.text);
+      return;
+    }
+    await sleep(2000);
+  }
+  assert.fail(`The polling id did not resolve within ${seconds}s; last response was HTTP ${last?.status}: ${last?.text}`);
 });
 
 Given('the address {string} has been processed by the gateway', { timeout: COMPLETION_TIMEOUT_MS + 60 * 1000 }, async function (line1) {
@@ -149,7 +206,7 @@ Then('no address failed and the duplicates resolve to one canonical key', functi
 
 When('I submit these addresses in order and wait for the results:', { timeout: COMPLETION_TIMEOUT_MS + 60 * 1000 }, async function (table) {
   this.apiSubmittedOrder = table.hashes().map(row => row.address.toUpperCase());
-  const addresses = await selectAddresses(table.hashes().map(row => row.address));
+  const addresses = selectAddresses(table.hashes().map(row => row.address));
   this.apiResults = await submitAndComplete(this, toGatewayRequests(addresses));
 });
 

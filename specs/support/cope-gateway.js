@@ -20,7 +20,7 @@ function gatewayConfig() {
     clientId: process.env.COPE_CLIENT_ID || '7001531c-5800-47e6-bf98-5edb7a883817',
     apiId: process.env.COPE_API_ID || '6eb59948-6e24-4124-8383-3acbafcd0160',
     submitUrl: process.env.COPE_SUBMIT_URL || 'https://func-sn-data-dev-gateway.azurewebsites.net/api/submit',
-    callbackUrl: process.env.COPE_CALLBACK_URL || 'http://localhost:5173/',
+    callbackUrl: process.env.COPE_CALLBACK_URL || 'https://httpbin.org/post',
     clientSecret
   };
 }

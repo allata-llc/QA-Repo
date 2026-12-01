@@ -1,86 +1,37 @@
-const fs = require('node:fs');
-const path = require('node:path');
-const ExcelJS = require('exceljs');
-const countyByZip = require('./cope-county-by-zip.json');
+const ADDRESSES_FILE = './test-data/addresses.json';
 
-const DEFAULT_WORKBOOK_DIR = path.resolve(__dirname, '..', '..', 'test');
-const WORKBOOK_PATTERN = /^cope-results-.*\.xlsx$/i;
-
-// Result workbooks have a two-row header; columns A-D are address, city, state, zip.
-const FIRST_DATA_ROW = 3;
-
-function workbookPaths(env = process.env) {
-  if (env.COPE_RESULTS_WORKBOOKS) {
-    return env.COPE_RESULTS_WORKBOOKS.split(',').map(entry => path.resolve(entry.trim())).filter(Boolean);
-  }
-  return fs.readdirSync(DEFAULT_WORKBOOK_DIR)
-    .filter(name => WORKBOOK_PATTERN.test(name))
-    .sort()
-    .map(name => path.join(DEFAULT_WORKBOOK_DIR, name));
+function loadAddresses() {
+  return require(ADDRESSES_FILE);
 }
 
-function cellText(cell) {
-  const value = cell.value;
-  if (value === null || value === undefined) return '';
-  if (typeof value === 'object') return String(value.text ?? value.result ?? '').trim();
-  return String(value).trim();
-}
-
-async function loadAddresses(files = workbookPaths()) {
-  const seen = new Set();
-  const addresses = [];
-
-  for (const [fileIndex, file] of files.entries()) {
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.readFile(file);
-    const sheet = workbook.worksheets[0];
-
-    for (let rowNumber = FIRST_DATA_ROW; rowNumber <= sheet.rowCount; rowNumber++) {
-      const row = sheet.getRow(rowNumber);
-      const line1 = cellText(row.getCell(1));
-      if (!line1) continue;
-
-      const address = {
-        line1,
-        city: cellText(row.getCell(2)),
-        state: cellText(row.getCell(3)),
-        postalCode: cellText(row.getCell(4)).padStart(5, '0'),
-        source: `${path.basename(file)} row ${rowNumber}`,
-        clientRef: `S${fileIndex + 1}-R${String(rowNumber).padStart(2, '0')}`
-      };
-
-      const key = [address.line1, address.city, address.state, address.postalCode].join('|').toUpperCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      addresses.push(address);
-    }
-  }
-
-  return addresses;
-}
-
-// Looks addresses up by line 1 so the workbooks stay the source of truth for city, state and zip.
-async function selectAddresses(line1Values, files = workbookPaths()) {
-  const available = await loadAddresses(files);
+// Looks addresses up by line 1 (case-insensitive); the master file is the source for city, state, zip and county.
+function selectAddresses(line1Values) {
+  const available = loadAddresses();
   return line1Values.map(line1 => {
     const match = available.find(address => address.line1.toUpperCase() === line1.toUpperCase());
-    if (!match) throw new Error(`Address "${line1}" was not found in ${files.join(', ')}`);
+    if (!match) throw new Error(`Address "${line1}" was not found in addresses.json`);
     return match;
   });
 }
 
-function toGatewayRequests(addresses) {
-  return addresses.map(({ clientRef, line1, city, state, postalCode }) => {
-    const county = countyByZip[postalCode];
-    if (!county) throw new Error(`No county mapped for zip ${postalCode} (${clientRef}); add it to cope-county-by-zip.json`);
-    return {
-      clientRef,
-      locationNo: 1,
-      buildingNo: 1,
-      maxAgeDays: 365,
-      address: { line1, city, state, postalCode, county }
-    };
+function selectById(ids) {
+  const available = loadAddresses();
+  return ids.map(id => {
+    const match = available.find(address => address.id === id);
+    if (!match) throw new Error(`Address id "${id}" was not found in addresses.json`);
+    return match;
   });
+}
+
+// clientRef defaults to the record id so every payload traces back to addresses.json.
+function toGatewayRequests(addresses, { maxAgeDays = 365 } = {}) {
+  return addresses.map(({ id, clientRef = id, line1, city, state, postalCode, county }) => ({
+    clientRef,
+    locationNo: 1,
+    buildingNo: 1,
+    maxAgeDays,
+    address: { line1, city, state, postalCode, county }
+  }));
 }
 
 // failed = the address did not complete; unmatched = it completed but COPE found no matching
@@ -127,6 +78,6 @@ module.exports = {
   formatSummary,
   loadAddresses,
   selectAddresses,
-  toGatewayRequests,
-  workbookPaths
+  selectById,
+  toGatewayRequests
 };

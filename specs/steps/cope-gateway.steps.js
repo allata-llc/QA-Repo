@@ -30,10 +30,10 @@ When('I submit a property request through the cope gateway with client reference
     this.copeSubmittedCount = 1;
   });
 
-// Addresses are looked up by line 1 in the result workbooks so the sheets stay the source of truth.
-When('I submit these addresses from the cope results workbooks through the cope gateway:', { timeout: 5 * 60 * 1000 }, async function (table) {
+// Addresses are looked up by line 1 in specs/support/test-data/addresses.json.
+When('I submit these addresses from the master address file through the cope gateway:', { timeout: 5 * 60 * 1000 }, async function (table) {
   const expected = table.hashes();
-  const selected = await selectAddresses(expected.map(row => row.address));
+  const selected = selectAddresses(expected.map(row => row.address));
   this.copeExpected = expected;
   this.copeStatusUrls = [(await submitRequests(this.copeConfig, toGatewayRequests(selected))).statusUrl];
   this.copeSubmittedCount = selected.length;
