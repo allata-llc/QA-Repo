@@ -59,6 +59,16 @@ async function loadAddresses(files = workbookPaths()) {
   return addresses;
 }
 
+// Looks addresses up by line 1 so the workbooks stay the source of truth for city, state and zip.
+async function selectAddresses(line1Values, files = workbookPaths()) {
+  const available = await loadAddresses(files);
+  return line1Values.map(line1 => {
+    const match = available.find(address => address.line1.toUpperCase() === line1.toUpperCase());
+    if (!match) throw new Error(`Address "${line1}" was not found in ${files.join(', ')}`);
+    return match;
+  });
+}
+
 function toGatewayRequests(addresses) {
   return addresses.map(({ clientRef, line1, city, state, postalCode }) => {
     const county = countyByZip[postalCode];
@@ -73,25 +83,20 @@ function toGatewayRequests(addresses) {
   });
 }
 
-function chunk(items, size) {
-  const chunks = [];
-  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
-  return chunks;
-}
-
 // failed = the address did not complete; unmatched = it completed but COPE found no matching
 // property; successful = completed and matched.
 function classifyResult(result) {
   const metadata = result.data?.[0]?.responseMetadata;
-  const label = result.canonical_key ?? result.address?.line1 ?? 'unknown';
+  const line1 = result.address?.line1;
+  const label = result.canonical_key ?? line1 ?? 'unknown';
 
   if (result.status !== 'succeeded' || result.error || !metadata) {
-    return { outcome: 'failed', label, reason: result.error ?? result.status ?? 'no data returned' };
+    return { outcome: 'failed', label, line1, reason: String(result.error ?? result.status ?? 'no data returned') };
   }
   if (metadata.matchType?.value === 'unmatched' || metadata.status === 'NOT_FOUND') {
-    return { outcome: 'unmatched', label, reason: metadata.unmatchedReason ?? 'unmatched' };
+    return { outcome: 'unmatched', label, line1, reason: metadata.unmatchedReason ?? 'unmatched' };
   }
-  return { outcome: 'successful', label, reason: metadata.matchType?.value ?? 'matched' };
+  return { outcome: 'successful', label, line1, reason: metadata.matchType?.value ?? 'matched' };
 }
 
 function classifyResults(results) {
@@ -117,11 +122,11 @@ function formatSummary(buckets, requested) {
 }
 
 module.exports = {
-  chunk,
   classifyResult,
   classifyResults,
   formatSummary,
   loadAddresses,
+  selectAddresses,
   toGatewayRequests,
   workbookPaths
 };

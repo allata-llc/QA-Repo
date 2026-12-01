@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { chunk, classifyResult, classifyResults, loadAddresses, toGatewayRequests } = require('../specs/support/cope-batch');
+const { classifyResult, classifyResults, loadAddresses, toGatewayRequests } = require('../specs/support/cope-batch');
 
 const result = (status, matchType, extra = {}) => ({
   canonical_key: `key-${status}-${matchType}`,
@@ -41,8 +41,9 @@ test('classifyResults buckets every result exactly once', () => {
   );
 });
 
-test('chunk splits into batches of the given size', () => {
-  assert.deepEqual(chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+test('classified results carry the address line so they can be matched to the input', () => {
+  const classified = classifyResult({ ...result('succeeded', 'parcel'), address: { line1: '75 BROAD STREET' } });
+  assert.equal(classified.line1, '75 BROAD STREET');
 });
 
 test('loads the unique addresses from the result workbooks with a county for each zip', async () => {

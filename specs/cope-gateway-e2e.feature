@@ -13,7 +13,15 @@ Feature: Cope pipeline end-to-end through the gateway
     And the cope orchestration reports 1 succeeded and 0 failed
 
   @headless @batch
-  Scenario: Submit the workbook addresses and report successful, unmatched and failed counts
-    When I submit the addresses from the cope results workbooks through the cope gateway
+  Scenario: Submit five workbook addresses and report successful, unmatched and failed counts
+    When I submit these addresses from the cope results workbooks through the cope gateway:
+      | address                                         | outcome    | reason                  |
+      | 211 EAST 203RD STREET                           | successful |                         |
+      | 75 BROAD STREET                                 | successful |                         |
+      | 1380 5TH AVENUE                                 | unmatched  | not_found               |
+      | 610 EAST 168TH STREET                           | unmatched  | address_mismatch        |
+      | 610 East Church St AKA 610 E. Bald Eagle Street | failed     | UnParseableAddressError |
     Then the cope orchestration completes within 900 seconds
     And the cope results are classified as successful, unmatched or failed
+    And each address is reported with its expected outcome and reason
+    And the cope results report 2 successful, 2 unmatched and 1 failed

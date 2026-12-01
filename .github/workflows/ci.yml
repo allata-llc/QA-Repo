@@ -313,6 +313,12 @@ jobs:
     timeout-minutes: 25
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'dev' }}
+    env:
+      COPE_CLIENT_SECRET: ${{ secrets.COPE_CLIENT_SECRET }}
+      COPE_CLIENT_ID: ${{ vars.COPE_CLIENT_ID || '7001531c-5800-47e6-bf98-5edb7a883817' }}
+      COPE_TENANT_ID: ${{ vars.COPE_TENANT_ID || '03e832ce-094d-4423-b864-c11e2a626509' }}
+      COPE_API_ID: ${{ vars.COPE_API_ID || '6eb59948-6e24-4124-8383-3acbafcd0160' }}
+      COPE_SUBMIT_URL: ${{ vars.COPE_SUBMIT_URL || 'https://func-sn-data-dev-gateway.azurewebsites.net/api/submit' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -322,13 +328,10 @@ jobs:
         run: npm ci
 
       - name: Run Cope pipeline E2E (gateway)
-        env:
-          COPE_CLIENT_SECRET: ${{ secrets.COPE_CLIENT_SECRET }}
-          COPE_CLIENT_ID: ${{ vars.COPE_CLIENT_ID || '7001531c-5800-47e6-bf98-5edb7a883817' }}
-          COPE_TENANT_ID: ${{ vars.COPE_TENANT_ID || '03e832ce-094d-4423-b864-c11e2a626509' }}
-          COPE_API_ID: ${{ vars.COPE_API_ID || '6eb59948-6e24-4124-8383-3acbafcd0160' }}
-          COPE_SUBMIT_URL: ${{ vars.COPE_SUBMIT_URL || 'https://func-sn-data-dev-gateway.azurewebsites.net/api/submit' }}
         run: npm run test:integration:cope-e2e
+
+      - name: Run Cope gateway API contract tests
+        run: npm run test:integration:cope-api
 
   cope-sas:
     name: "Cope SAS over REST (bulk-send-key) [${{ inputs.environment || 'dev' }}]"
