@@ -66,8 +66,8 @@ const INVALID_PAYLOADS = {
   'missing-line1': config => bodyWith(config, withAddress({ line1: undefined }))
 };
 
-function requestFor(line1, clientRef = 'api-test') {
-  return toGatewayRequests([{ ...BASE_ADDRESS, clientRef: createUniqueCorrelationId(`${clientRef}-${BASE_ADDRESS.id}`), line1 }])[0];
+function requestFor(line1, clientRef = 'api-test', options) {
+  return toGatewayRequests([{ ...BASE_ADDRESS, clientRef: createUniqueCorrelationId(`${clientRef}-${BASE_ADDRESS.id}`), line1 }], options)[0];
 }
 
 async function tokenFor(world, credentials) {
@@ -176,7 +176,7 @@ Then('polling the status URL returns a pending, running or completed orchestrati
 });
 
 Given('the address {string} has been processed by the gateway', { timeout: COMPLETION_TIMEOUT_MS + 60 * 1000 }, async function (line1) {
-  const [result] = await submitAndComplete(this, [requestFor(line1, 'api-cache')]);
+  const [result] = await submitAndComplete(this, [requestFor(line1, 'api-cache', { maxAgeDays: 0 })]);
   assert.ok(result, 'The first submission returned no result');
   this.apiOriginal = { result };
 });

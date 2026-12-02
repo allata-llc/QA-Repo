@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { Given, When, Then } = require('@cucumber/cucumber');
 
-const mcpUrl = () => process.env.MCP_SERVER_URL || 'http://127.0.0.1:7071/mcp';
+const mcpUrl = () => process.env.MCP_SERVER_URL || 'https://func-sn-data-dev-mcp.azurewebsites.net/mcp';
 
 // The deployed server can be slow on a cold start or a slow upstream lookup.
 const MCP_REQUEST_TIMEOUT_MS = 120 * 1000;

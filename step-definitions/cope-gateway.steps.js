@@ -19,7 +19,7 @@ When('I submit these addresses from the master address file through the cope gat
   const expected = table.hashes();
   const selected = selectAddresses(expected.map(row => row.address));
   this.copeExpected = expected;
-  this.copeStatusUrls = [(await submitRequests(this.copeConfig, toGatewayRequests(selected))).statusUrl];
+  this.copeStatusUrls = [(await submitRequests(this.copeConfig, toGatewayRequests(selected, { maxAgeDays: 0 }))).statusUrl];
   this.copeSubmittedCount = selected.length;
 });
 
