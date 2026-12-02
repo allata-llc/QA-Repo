@@ -53,10 +53,6 @@ on:
         type: choice
         options: [ dev, stage, prod ]
         default: dev
-      run_live_pipeline:
-        description: 'Also run Live Pipeline Test - publishes a real Service Bus message'
-        type: boolean
-        default: false
 
 jobs:
   unit:
@@ -161,12 +157,12 @@ jobs:
             has_data_access=true
           fi
 
-          # Presence alone is not enough: checkout needs read access to both
-          # private sibling repositories.
+          # Presence alone is not enough: checkout needs read access to the
+          # private sibling repository.
           has_org_token=false
           if [ -n "$GH_TOKEN" ]; then
             has_org_token=true
-            for repo in allata-llc/mcp-server allata-llc/pipeline-function; do
+            for repo in allata-llc/mcp-server; do
               if ! gh api "repos/$repo/contents" >/dev/null 2>&1; then
                 has_org_token=false
                 break
@@ -198,7 +194,7 @@ jobs:
             echo "| Azure federated identity (OIDC) | $has_azure |"
             echo "| Connection string / SAS fallback | $has_shared_secret |"
             echo "| Azure data-plane access (either of the above) | $has_data_access |"
-            echo "| ORG_REPO_TOKEN (read access to both private sibling repos) | $has_org_token |"
+            echo "| ORG_REPO_TOKEN (read access to allata-llc/mcp-server) | $has_org_token |"
             echo "| Service Bus bulk-send-key SAS keys | $has_sas |"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -206,13 +202,13 @@ jobs:
             echo "::warning::No Azure data-plane credentials configured - the Azure jobs will be skipped. Set AZURE_CLIENT_ID/AZURE_TENANT_ID (OIDC), or SERVICE_BUS_CONNECTION plus STORAGE_SAS_URL."
           fi
           if [ "$has_org_token" != "true" ]; then
-            echo "::warning::Integration tests will be skipped. Configure ORG_REPO_TOKEN with read access to allata-llc/mcp-server and allata-llc/pipeline-function."
+            echo "::warning::Integration tests will be skipped. Configure ORG_REPO_TOKEN with read access to allata-llc/mcp-server."
           fi
 
   integration:
-    name: "Integration Tests (MCP server + pipeline-function) [${{ inputs.environment || 'dev' }}]"
+    name: "Integration Tests (MCP server) [${{ inputs.environment || 'dev' }}]"
     # Requires the ORG_REPO_TOKEN secret (read access to the private
-    # allata-llc/mcp-server and allata-llc/pipeline-function repos). Skips - does not
+    # allata-llc/mcp-server repo). Skips - does not
     # fail - when that token isn't available, e.g. on fork PRs.
     needs: preflight
     if: ${{ needs.preflight.outputs.has_org_token == 'true' }}
@@ -232,14 +228,6 @@ jobs:
           ref: ${{ vars.SIBLING_REPO_REF || 'develop' }}
           token: ${{ secrets.ORG_REPO_TOKEN }}
           path: mcp-server
-
-      - name: Checkout pipeline-function
-        uses: actions/checkout@v4
-        with:
-          repository: allata-llc/pipeline-function
-          ref: ${{ vars.SIBLING_REPO_REF || 'develop' }}
-          token: ${{ secrets.ORG_REPO_TOKEN }}
-          path: pipeline-function
 
       - uses: actions/setup-node@v4
         with:
@@ -292,12 +280,6 @@ jobs:
       - name: Run MCP server integration tests
         working-directory: agenticai
         run: npm run test:integration:mcp
-
-      - name: Run pipeline-function integration tests (non-live)
-        working-directory: agenticai
-        env:
-          PIPELINE_FUNCTION_REPO: ../pipeline-function
-        run: npm run test:integration:pipeline
 
       - name: Show mcp-server logs
         if: ${{ !cancelled() }}
@@ -363,28 +345,3 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
         run: npm run test:integration:cope-sas
-
-  live-pipeline:
-    name: "Live Pipeline Test (manual, hits real Service Bus) [${{ inputs.environment || 'dev' }}]"
-    # Publishes a real message to the Service Bus queue. Manual-only - never runs
-    # automatically. Uses the same OIDC federated identity as the other Azure jobs, or a
-    # SERVICE_BUS_CONNECTION string if one is configured.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_live_pipeline }}
-    timeout-minutes: 10
-    runs-on: ubuntu-latest
-    environment: ${{ inputs.environment || 'dev' }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: lts/*
-      - name: Install dependencies
-        run: npm ci
-      - name: Publish live property request to Service Bus
-        env:
-          SERVICE_BUS_CONNECTION: ${{ secrets.SERVICE_BUS_CONNECTION }}
-          SERVICE_BUS_NAMESPACE_FQDN: ${{ vars.SERVICE_BUS_NAMESPACE_FQDN || 'cope-pocsb.servicebus.windows.net' }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
-          PIPELINE_QUEUE_NAME: ${{ vars.COPE_QUEUE_NAME || 'cope-requests' }}
-        run: npm run test:integration:pipeline:live

@@ -10,8 +10,6 @@
     "test:bdd": "npx cucumber-js --tags \"not @integration\"",
     "test:integration": "npx cucumber-js --tags \"@integration and not @rate-limit\"",
     "test:integration:mcp": "npx cucumber-js --tags @mcp",
-    "test:integration:pipeline": "npx cucumber-js --tags \"@pipeline and not @live\"",
-    "test:integration:pipeline:live": "npx cucumber-js --tags \"@pipeline and @live\"",
     "test:integration:cope-e2e": "npx cucumber-js --tags \"@cope and @live and not @ui and not @sas\"",
     "test:integration:cope-sas": "npx cucumber-js --tags @sas",
     "test:integration:cope-api": "npx cucumber-js --tags @gateway-api",

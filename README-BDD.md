@@ -52,39 +52,8 @@ cd ..\AgenticAI
 npm run test:integration:mcp
 ```
 
-`pipeline-function` is a Service Bus queue-triggered function, not an HTTP
-API. Its source contract can be checked locally without Azure credentials:
-
-```powershell
-npm run test:integration:pipeline
-```
-
-The live queue scenario requires either a connection string or Azure SDK credentials:
-
-```text
-SERVICE_BUS_CONNECTION=<Service Bus connection string>
-# or:
-SERVICE_BUS_NAMESPACE_FQDN=cope-pocsb.servicebus.windows.net
-AZURE_CLIENT_ID=<app registration client id>
-AZURE_CLIENT_SECRET=<app registration client secret>
-AZURE_TENANT_ID=<tenant id>
-PIPELINE_QUEUE_NAME=cope-requests
-PIPELINE_FUNCTION_REPO=../pipeline-function
-```
-
-Run it with:
-
-```powershell
-npm run test:integration:pipeline:live
-```
-
-Publishing a message only verifies that Service Bus accepted it. End-to-end
-processing additionally requires the pipeline function, `AzureWebJobsStorage`,
-Azure AI Foundry settings, and credentials described in the pipeline
-repository's README.
-
 Notes
-- Feature files live in `features/`, grouped by area (`gateway`, `service-bus`, `pipeline`, `mcp`, `notifications`).
+- Feature files live in `features/`, grouped by area (`gateway`, `service-bus`, `mcp`, `notifications`).
 - Cucumber World and hooks are in `support/world.js`; `cucumber.js` holds the paths and `require` globs.
 - Step definitions are in `step-definitions/`; integration steps are isolated in `integration.steps.js`.
 - `src/services/` holds the clients and domain logic the steps call, `src/helpers/` the generic utilities they build on, and `src/pages/` the Playwright page objects.
@@ -157,14 +126,12 @@ environment drift on quiet days.
 - **`bdd`** - `npm run test:validate`, a Cucumber `--dry-run` that parses every feature file
   and binds each step to a definition without executing it, so undefined/ambiguous/renamed
   steps fail the build. Then runs the non-`@integration` scenarios.
-- **`integration`** - MCP server + `pipeline-function` contract tests. Needs `ORG_REPO_TOKEN`
-  (read access to the private `allata-llc/mcp-server` and `allata-llc/pipeline-function`
-  repos); skips rather than fails when absent, e.g. on fork PRs.
+- **`integration`** - MCP server tests. Needs `ORG_REPO_TOKEN`
+  (read access to the private `allata-llc/mcp-server` repo); skips rather than fails when
+  absent, e.g. on fork PRs.
 - **`cope-pipeline-e2e`** - `test:integration:cope-e2e`, the browserless end-to-end scenario
   (Service Bus -> Foundry -> Blob) over the Azure SDK. No browser, no user sign-in, no MFA.
   This is the job that proves the pipeline works.
-- **`live-pipeline`** - manual only, via `workflow_dispatch` with the `run_live_pipeline`
-  input checked. Publishes a real message to the `cope-requests` queue.
 
 A **`preflight`** job reports which credential sets are configured and publishes them as job
 outputs; credential-dependent jobs gate on those outputs, so an unconfigured job is
