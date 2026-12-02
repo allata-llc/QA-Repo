@@ -10,8 +10,7 @@
     "test:bdd": "npx cucumber-js --tags \"not @integration\"",
     "test:integration": "npx cucumber-js --tags \"@integration and not @rate-limit\"",
     "test:integration:mcp": "npx cucumber-js --tags @mcp",
-    "test:integration:cope-e2e": "npx cucumber-js --tags \"@cope and @live and not @ui and not @sas\"",
-    "test:integration:cope-sas": "npx cucumber-js --tags @sas",
+    "test:integration:cope-e2e": "npx cucumber-js --tags \"@cope and @live and not @ui\"",
     "test:integration:cope-api": "npx cucumber-js --tags @gateway-api",
     "test:integration:storage-tables": "npx cucumber-js --tags @storage-tables",
     "test:integration:rate-limit": "npx cucumber-js --tags @rate-limit",
@@ -35,7 +34,6 @@
     "@types/node": "^26.2.0",
     "dotenv": "^16.4.5",
     "exceljs": "^4.4.0",
-    "long": "^5.3.2",
     "playwright": "^1.62.1"
   }
 }
