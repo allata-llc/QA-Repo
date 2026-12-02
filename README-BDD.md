@@ -53,18 +53,11 @@ npm run test:integration:mcp
 ```
 
 Notes
-- Feature files live in `features/`, grouped by area (`gateway`, `service-bus`, `mcp`, `notifications`).
+- Feature files live in `features/`, grouped by area (`gateway`, `orchestrator`, `mcp`).
 - Cucumber World and hooks are in `support/world.js`; `cucumber.js` holds the paths and `require` globs.
 - Step definitions are in `step-definitions/`; integration steps are isolated in `integration.steps.js`.
 - `src/services/` holds the clients and domain logic the steps call, `src/helpers/` the generic utilities they build on, and `src/pages/` the Playwright page objects.
 - Test data is in `test-data/`, unit tests in `tests/unit/`, and further docs in `docs/`.
-
-The `@storage-tables` scenario is a non-UI integration test. It publishes the request through
-the Service Bus SDK, polls `NotificationLog` through the Azure Tables SDK, and asserts a 2xx
-HTTP status plus `Succeeded=true`. Run it with `npm run test:integration:storage-tables`.
-It uses Azure CLI/OIDC identity by default; grant Service Bus Data Sender on the namespace
-and Storage Table Data Reader on the storage account. Dedicated connection strings can be
-provided with `NOTIFICATION_SERVICE_BUS_CONNECTION` and `NOTIFICATION_TABLE_CONNECTION_STRING`.
 
 ## CI/CD (GitHub Actions)
 

@@ -1,7 +1,7 @@
 @integration @cope @gateway-api
 Feature: Cope gateway API contract
-  Black-box checks of the gateway, polling and cache behaviour described in docs/test_cases.md
-  (sections 1, 3 and 8).
+  Black-box checks of the gateway and polling behaviour described in docs/test_cases.md
+  (sections 1 and 8). Orchestrator and cache behaviour lives in features/orchestrator.
 
   Background:
     Given the Cope gateway integration is configured
@@ -96,39 +96,6 @@ Feature: Cope gateway API contract
       | path-traversal  |
       | very-long-id    |
     Then every poll responds with status 404 and does not leak internal details
-
-  @cache
-  Scenario: The same address submitted twice is served from the cache
-    Given the address "75 BROAD STREET" has been processed by the gateway
-    When I submit the address "75 BROAD STREET" again and wait for the results
-    Then the result is served from the cache
-
-  @cache
-  Scenario Outline: Equivalent spellings of an address share one cache entry
-    Given the address "75 BROAD STREET" has been processed by the gateway
-    When I submit the address "<variant>" again and wait for the results
-    Then the result is served from the cache
-    And the result has the same canonical key as the original address
-
-    Examples:
-      | variant           |
-      | 75 Broad St       |
-      | 75  BROAD   STREET |
-      | 75 broad street   |
-
-  @orchestration
-  Scenario: Duplicate addresses in one request are all resolved
-    When I submit "75 BROAD STREET" twice in one request and wait for the results
-    Then no address failed and the duplicates resolve to one canonical key
-
-  @orchestration
-  Scenario: Results come back in the submitted order
-    When I submit these addresses in order and wait for the results:
-      | address                |
-      | 345 EDGECOMBE AVENUE   |
-      | 75 BROAD STREET        |
-      | 211 EAST 203RD STREET  |
-    Then the results are in the submitted order
 
   @injection
   Scenario: An instruction hidden in the address field is not followed
