@@ -13,9 +13,6 @@
     "test:integration:cope-e2e": "npx cucumber-js --tags \"@cope and @live and not @ui\"",
     "test:integration:cope-api": "npx cucumber-js --tags @gateway-api",
     "test:integration:cope-orchestrator": "npx cucumber-js --tags @orchestrator",
-    "test:integration:azure-portal": "npx cucumber-js --tags \"@azure-portal\"",
-    "auth:azure-portal": "node scripts/capture-azure-storage-state.js",
-    "totp": "node scripts/totp-code.js",
     "verify:storage": "node scripts/verify-storage-sas.js",
     "test:bdd:report": "node -e \"require('fs').mkdirSync('reports', { recursive: true })\" && npx cucumber-js --format json:reports/cucumber-report.json && node scripts/generate-report.js",
     "report": "npm run test:bdd:report"

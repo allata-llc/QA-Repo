@@ -12,11 +12,6 @@ name: CI
 #   is no stored secret and no session, so it cannot go stale. Client secrets are still
 #   accepted as a fallback, but they expire (max 24 months) and OIDC is preferred.
 #
-#   Azure Portal UI (user sign-in) -> TOTP. A real MFA code is generated per run from
-#   TOTP_SECRET (src/helpers/totp.js, RFC 6238), so there is no captured session to
-#   refresh. The old storage-state path is local-development only; CI refuses it because it
-#   expires within hours and would guarantee a red build eventually.
-#
 # All test jobs therefore run on every push/PR. Credential-dependent jobs are gated on the
 # "preflight" job, which reports which secrets are configured, so an unconfigured job is
 # SKIPPED (a skipped job does not fail the run) instead of failing on missing credentials.

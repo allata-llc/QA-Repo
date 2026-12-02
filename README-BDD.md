@@ -57,7 +57,7 @@ Notes
 - Cucumber World and hooks are in `support/world.js`; `cucumber.js` holds the paths and `require` globs.
 - Step definitions are in `step-definitions/`; integration steps are isolated in `integration.steps.js`.
 - `src/services/` holds the clients and domain logic the steps call, `src/helpers/` the generic utilities they build on, and `src/pages/` the Playwright page objects.
-- Test data is in `test-data/`, unit tests in `tests/unit/`, and further docs in `docs/`.
+- Test data is in `test-data/` and unit tests in `tests/unit/`.
 
 ## CI/CD (GitHub Actions)
 
@@ -82,21 +82,7 @@ az ad app federated-credential create --id <APP_OBJECT_ID> --parameters '{
 
 Add a second credential with `"subject": "repo:<owner>/<repo>:pull_request"` so PR runs work too. Then set `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` as repository variables (no secret needed) and grant the service principal `Azure Service Bus Data Sender` on the queue and `Storage Blob Data Reader` on the container. The workflow already declares `permissions: id-token: write`.
 
-### 2. Azure Portal UI - manual only, not in CI
-
-The `@azure-portal` scenario drives the same business flow through the portal. It asserts nothing the headless scenario does not already cover - only that the portal renders - so it is **excluded from CI** and kept for local, on-demand runs:
-
-```powershell
-npm run test:integration:azure-portal
-```
-
-It needs an interactive Entra sign-in. On an Entra-joined machine single sign-on completes automatically and no credentials are required. Elsewhere, set `AZURE_PORTAL_USERNAME`, `AZURE_PORTAL_PASSWORD` and `TOTP_SECRET` (an authenticator seed, see `src/helpers/totp.js`) and a code is generated per run.
-
-Automating this in CI was attempted and abandoned: the tenant presents a FIDO2/passkey prompt to GitHub runners, and scripting around phishing-resistant sign-in would mean putting a real account's password and a permanent MFA bypass into GitHub secrets for no additional coverage.
-
-The captured storage state (`npm run auth:azure-portal`) remains a local convenience so you don't re-authenticate on every local run.
-
-### 3. Fallback when you don't have Entra admin rights
+### 2. Fallback when you don't have Entra admin rights
 
 Creating an app registration is usually self-service, but granting it RBAC on the Service Bus namespace and storage account is not. If you can't get that done, the SDK steps accept long-lived shared secrets instead:
 
@@ -114,8 +100,7 @@ a test job).
 Every test job runs on each push/PR to `main`, plus a nightly run at 06:00 UTC to catch
 environment drift on quiet days.
 
-- **`unit`** - `npm run test:unit` (`node --test`) over `tests/unit/`. Pure logic: TOTP code
-  generation against the RFC 4226/4648 vectors, Service Bus payload building.
+- **`unit`** - `npm run test:unit` (`node --test`) over `tests/unit/`. Pure logic: Service Bus payload building.
 - **`bdd`** - `npm run test:validate`, a Cucumber `--dry-run` that parses every feature file
   and binds each step to a definition without executing it, so undefined/ambiguous/renamed
   steps fail the build. Then runs the non-`@integration` scenarios.
