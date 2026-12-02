@@ -111,7 +111,6 @@ jobs:
     outputs:
       has_azure: ${{ steps.check.outputs.has_azure }}
       has_data_access: ${{ steps.check.outputs.has_data_access }}
-      has_org_token: ${{ steps.check.outputs.has_org_token }}
       has_gateway: ${{ steps.check.outputs.has_gateway }}
     steps:
       # Secrets can't be read in "if:" conditions, but they can be read as step env vars,
@@ -122,7 +121,6 @@ jobs:
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET || vars.AZURE_CLIENT_SECRET }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
           AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
-          GH_TOKEN: ${{ secrets.ORG_REPO_TOKEN }}
           SERVICE_BUS_CONNECTION: ${{ secrets.SERVICE_BUS_CONNECTION }}
           STORAGE_SAS_URL: ${{ secrets.STORAGE_SAS_URL }}
           STORAGE_CONNECTION_STRING: ${{ secrets.STORAGE_CONNECTION_STRING }}
@@ -153,23 +151,9 @@ jobs:
             has_data_access=true
           fi
 
-          # Presence alone is not enough: checkout needs read access to the
-          # private sibling repository.
-          has_org_token=false
-          if [ -n "$GH_TOKEN" ]; then
-            has_org_token=true
-            for repo in allata-llc/mcp-server; do
-              if ! gh api "repos/$repo/contents" >/dev/null 2>&1; then
-                has_org_token=false
-                break
-              fi
-            done
-          fi
-
           {
             echo "has_azure=$has_azure"
             echo "has_data_access=$has_data_access"
-            echo "has_org_token=$has_org_token"
             echo "has_gateway=$has_gateway"
           } >> "$GITHUB_OUTPUT"
 
@@ -179,96 +163,29 @@ jobs:
             echo "| Azure federated identity (OIDC) | $has_azure |"
             echo "| Connection string / SAS fallback | $has_shared_secret |"
             echo "| Azure data-plane access (either of the above) | $has_data_access |"
-            echo "| ORG_REPO_TOKEN (read access to allata-llc/mcp-server) | $has_org_token |"
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$has_data_access" != "true" ]; then
             echo "::warning::No Azure data-plane credentials configured - the Azure jobs will be skipped. Set AZURE_CLIENT_ID/AZURE_TENANT_ID (OIDC), or SERVICE_BUS_CONNECTION plus STORAGE_SAS_URL."
           fi
-          if [ "$has_org_token" != "true" ]; then
-            echo "::warning::Integration tests will be skipped. Configure ORG_REPO_TOKEN with read access to allata-llc/mcp-server."
-          fi
-
   integration:
     name: "Integration Tests (MCP server) [${{ inputs.environment || 'dev' }}]"
-    # Requires the ORG_REPO_TOKEN secret (read access to the private
-    # allata-llc/mcp-server repo). Skips - does not
-    # fail - when that token isn't available, e.g. on fork PRs.
-    needs: preflight
-    if: ${{ needs.preflight.outputs.has_org_token == 'true' }}
-    timeout-minutes: 20
+    # Calls the deployed MCP server over HTTP; set the MCP_SERVER_URL repo variable to target another one.
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'dev' }}
     steps:
-      - name: Checkout AgenticAI
-        uses: actions/checkout@v4
-        with:
-          path: agenticai
-
-      - name: Checkout mcp-server
-        uses: actions/checkout@v4
-        with:
-          repository: allata-llc/mcp-server
-          ref: ${{ vars.SIBLING_REPO_REF || 'develop' }}
-          token: ${{ secrets.ORG_REPO_TOKEN }}
-          path: mcp-server
-
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install Azure Functions Core Tools
-        run: npm install -g azure-functions-core-tools@4 --unsafe-perm true && func --version
-
-      - name: Install AgenticAI dependencies
-        working-directory: agenticai
+          node-version: lts/*
+      - name: Install dependencies
         run: npm ci
 
-      - name: Install mcp-server Python dependencies
-        working-directory: mcp-server
-        run: pip install -r requirements.txt
-
-      - name: Write mcp-server local.settings.json
-        working-directory: mcp-server
-        run: |
-          cat > local.settings.json << 'EOF'
-          {
-            "IsEncrypted": false,
-            "Values": {
-              "FUNCTIONS_WORKER_RUNTIME": "python",
-              "APPLICATIONINSIGHTS_CONNECTION_STRING": "InstrumentationKey=00000000-0000-0000-0000-000000000000;IngestionEndpoint=http://127.0.0.1:7072"
-            }
-          }
-          EOF
-
-      - name: Start mcp-server Functions host
-        working-directory: mcp-server
-        run: |
-          nohup func start > func.log 2>&1 &
-          echo "Waiting for mcp-server host on :7071..."
-          for i in $(seq 1 30); do
-            if curl -s -o /dev/null http://127.0.0.1:7071/; then
-              echo "mcp-server is up"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "mcp-server did not start in time"
-          cat func.log
-          exit 1
-
       - name: Run MCP server integration tests
-        working-directory: agenticai
+        env:
+          MCP_SERVER_URL: ${{ vars.MCP_SERVER_URL || 'https://func-sn-data-dev-mcp.azurewebsites.net/mcp' }}
         run: npm run test:integration:mcp
-
-      - name: Show mcp-server logs
-        if: ${{ !cancelled() }}
-        working-directory: mcp-server
-        run: cat func.log || true
 
   cope-pipeline-e2e:
     name: "Cope Pipeline E2E (gateway submit + poll) [${{ inputs.environment || 'dev' }}]"
