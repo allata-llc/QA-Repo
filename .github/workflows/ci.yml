@@ -193,7 +193,7 @@ jobs:
     # completes - the same flow used manually on dev and prod. Requires COPE_CLIENT_SECRET.
     needs: preflight
     if: ${{ needs.preflight.outputs.has_gateway == 'true' }}
-    timeout-minutes: 25
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'dev' }}
     env:
@@ -214,4 +214,9 @@ jobs:
         run: npm run test:integration:cope-e2e
 
       - name: Run Cope gateway API contract tests
+        if: ${{ !cancelled() }}
         run: npm run test:integration:cope-api
+
+      - name: Run Cope orchestrator tests (cache, normalization, duplicates, partial failure)
+        if: ${{ !cancelled() }}
+        run: npm run test:integration:cope-orchestrator
