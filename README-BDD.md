@@ -52,48 +52,12 @@ cd ..\AgenticAI
 npm run test:integration:mcp
 ```
 
-`pipeline-function` is a Service Bus queue-triggered function, not an HTTP
-API. Its source contract can be checked locally without Azure credentials:
-
-```powershell
-npm run test:integration:pipeline
-```
-
-The live queue scenario requires either a connection string or Azure SDK credentials:
-
-```text
-SERVICE_BUS_CONNECTION=<Service Bus connection string>
-# or:
-SERVICE_BUS_NAMESPACE_FQDN=cope-pocsb.servicebus.windows.net
-AZURE_CLIENT_ID=<app registration client id>
-AZURE_CLIENT_SECRET=<app registration client secret>
-AZURE_TENANT_ID=<tenant id>
-PIPELINE_QUEUE_NAME=cope-requests
-PIPELINE_FUNCTION_REPO=../pipeline-function
-```
-
-Run it with:
-
-```powershell
-npm run test:integration:pipeline:live
-```
-
-Publishing a message only verifies that Service Bus accepted it. End-to-end
-processing additionally requires the pipeline function, `AzureWebJobsStorage`,
-Azure AI Foundry settings, and credentials described in the pipeline
-repository's README.
-
 Notes
-- Feature files live in `specs/`.
-- Cucumber World is `specs/support/world.js` which wires Playwright and page objects.
-- Step definitions are in `specs/steps/`; integration steps are isolated in `integration.steps.js`.
-
-The `@storage-tables` scenario is a non-UI integration test. It publishes the request through
-the Service Bus SDK, polls `NotificationLog` through the Azure Tables SDK, and asserts a 2xx
-HTTP status plus `Succeeded=true`. Run it with `npm run test:integration:storage-tables`.
-It uses Azure CLI/OIDC identity by default; grant Service Bus Data Sender on the namespace
-and Storage Table Data Reader on the storage account. Dedicated connection strings can be
-provided with `NOTIFICATION_SERVICE_BUS_CONNECTION` and `NOTIFICATION_TABLE_CONNECTION_STRING`.
+- Feature files live in `features/`, grouped by area (`gateway`, `orchestrator`, `mcp`).
+- Cucumber World and hooks are in `support/world.js`; `cucumber.js` holds the paths and `require` globs.
+- Step definitions are in `step-definitions/`; integration steps are isolated in `integration.steps.js`.
+- `src/services/` holds the clients and domain logic the steps call, `src/helpers/` the generic utilities they build on, and `src/pages/` the Playwright page objects.
+- Test data is in `test-data/`, unit tests in `tests/unit/`, and further docs in `docs/`.
 
 ## CI/CD (GitHub Actions)
 
@@ -103,7 +67,7 @@ There are two different auth problems here, and conflating them is what caused t
 
 ### 1. Service Bus / Blob Storage - GitHub OIDC federated identity
 
-The SDK-based tests never use a user session. The job requests a short-lived token from GitHub and exchanges it with Entra at run time (`specs/support/azure-credential.js`). Nothing is stored, so nothing can go stale. Client secrets are still accepted as a fallback, but they expire (24 months max), so OIDC is preferred.
+The SDK-based tests never use a user session. The job requests a short-lived token from GitHub and exchanges it with Entra at run time (`src/helpers/azure-credential.js`). Nothing is stored, so nothing can go stale. Client secrets are still accepted as a fallback, but they expire (24 months max), so OIDC is preferred.
 
 One-time setup on the app registration:
 
@@ -126,7 +90,7 @@ The `@azure-portal` scenario drives the same business flow through the portal. I
 npm run test:integration:azure-portal
 ```
 
-It needs an interactive Entra sign-in. On an Entra-joined machine single sign-on completes automatically and no credentials are required. Elsewhere, set `AZURE_PORTAL_USERNAME`, `AZURE_PORTAL_PASSWORD` and `TOTP_SECRET` (an authenticator seed, see `specs/support/totp.js`) and a code is generated per run.
+It needs an interactive Entra sign-in. On an Entra-joined machine single sign-on completes automatically and no credentials are required. Elsewhere, set `AZURE_PORTAL_USERNAME`, `AZURE_PORTAL_PASSWORD` and `TOTP_SECRET` (an authenticator seed, see `src/helpers/totp.js`) and a code is generated per run.
 
 Automating this in CI was attempted and abandoned: the tenant presents a FIDO2/passkey prompt to GitHub runners, and scripting around phishing-resistant sign-in would mean putting a real account's password and a permanent MFA bypass into GitHub secrets for no additional coverage.
 
@@ -150,19 +114,17 @@ a test job).
 Every test job runs on each push/PR to `main`, plus a nightly run at 06:00 UTC to catch
 environment drift on quiet days.
 
-- **`unit`** - `npm run test:unit` (`node --test`) over `test/`. Pure logic: TOTP code
+- **`unit`** - `npm run test:unit` (`node --test`) over `tests/unit/`. Pure logic: TOTP code
   generation against the RFC 4226/4648 vectors, Service Bus payload building.
 - **`bdd`** - `npm run test:validate`, a Cucumber `--dry-run` that parses every feature file
   and binds each step to a definition without executing it, so undefined/ambiguous/renamed
   steps fail the build. Then runs the non-`@integration` scenarios.
-- **`integration`** - MCP server + `pipeline-function` contract tests. Needs `ORG_REPO_TOKEN`
-  (read access to the private `allata-llc/mcp-server` and `allata-llc/pipeline-function`
-  repos); skips rather than fails when absent, e.g. on fork PRs.
+- **`integration`** - MCP server tests. Needs `ORG_REPO_TOKEN`
+  (read access to the private `allata-llc/mcp-server` repo); skips rather than fails when
+  absent, e.g. on fork PRs.
 - **`cope-pipeline-e2e`** - `test:integration:cope-e2e`, the browserless end-to-end scenario
   (Service Bus -> Foundry -> Blob) over the Azure SDK. No browser, no user sign-in, no MFA.
   This is the job that proves the pipeline works.
-- **`live-pipeline`** - manual only, via `workflow_dispatch` with the `run_live_pipeline`
-  input checked. Publishes a real message to the `cope-requests` queue.
 
 A **`preflight`** job reports which credential sets are configured and publishes them as job
 outputs; credential-dependent jobs gate on those outputs, so an unconfigured job is

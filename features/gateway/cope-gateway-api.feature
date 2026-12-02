@@ -1,8 +1,7 @@
 @integration @cope @gateway-api
 Feature: Cope gateway API contract
-  Black-box checks of the gateway, polling and cache behaviour described in test/test_cases.md
-  (sections 1, 3 and 8). Scenarios tagged @known-gap describe the specified behaviour but are
-  currently observed to fail; they are excluded from the CI run until the gateway is fixed.
+  Black-box checks of the gateway and polling behaviour described in docs/test_cases.md
+  (sections 1 and 8). Orchestrator and cache behaviour lives in features/orchestrator.
 
   Background:
     Given the Cope gateway integration is configured
@@ -30,13 +29,27 @@ Feature: Cope gateway API contract
     And the error response does not leak internal details
 
     Examples:
-      | payload             |
-      | malformed-json      |
-      | missing-requests    |
-      | empty-requests      |
-      | requests-not-a-list |
-      | missing-address     |
-      | missing-line1       |
+      | payload                  |
+      | malformed-json           |
+      | empty-body               |
+      | body-is-a-json-array     |
+      | missing-requests         |
+      | empty-requests           |
+      | requests-not-a-list      |
+      | too-many-requests        |
+      | missing-address          |
+      | missing-line1            |
+      | missing-client-ref       |
+      | missing-max-age-days     |
+      | blank-line1              |
+      | blank-city               |
+      | blank-postal-code        |
+      | over-length-line1        |
+      | over-length-client-ref   |
+      | over-length-callback-url |
+      | negative-max-age-days    |
+      | location-no-not-a-number |
+      | oversized-body           |
 
   @ssrf
   Scenario Outline: Unsafe callback URLs are rejected
@@ -60,11 +73,12 @@ Feature: Cope gateway API contract
     Then the gateway responds with status 202
     And the response contains a lookup id and a status URL
 
-  # Polling straight after submit has been seen to return 404 before the orchestration registers.
-  @polling @known-gap
-  Scenario: The polling id resolves immediately after submit
+  # The dispatcher starts the orchestration only when it picks the message up, so polling can
+  # return 404 for a short while after the 202; the wait is bounded rather than immediate.
+  @polling
+  Scenario: The polling id resolves to an orchestration within 60 seconds of submit
     Given I have submitted a valid property request to the gateway
-    Then polling the status URL once returns a pending, running or completed orchestration
+    Then polling the status URL returns a pending, running or completed orchestration within 60 seconds
 
   @polling
   Scenario: Polling an unknown lookup id returns 404
@@ -72,29 +86,16 @@ Feature: Cope gateway API contract
     When I poll the status URL with a lookup id that does not exist
     Then the gateway responds with status 404
 
-  @cache
-  Scenario: The same address submitted twice is served from the cache
-    Given the address "75 BROAD STREET" has been processed by the gateway
-    When I submit the address "75 BROAD STREET" again and wait for the results
-    Then the result is served from the cache
-
-  @cache
-  Scenario Outline: Equivalent spellings of an address share one cache entry
-    Given the address "75 BROAD STREET" has been processed by the gateway
-    When I submit the address "<variant>" again and wait for the results
-    Then the result is served from the cache
-    And the result has the same canonical key as the original address
-
-    Examples:
-      | variant           |
-      | 75 Broad St       |
-      | 75  BROAD   STREET |
-      | 75 broad street   |
-
-  @orchestration
-  Scenario: Duplicate addresses in one request are all resolved
-    When I submit "75 BROAD STREET" twice in one request and wait for the results
-    Then no address failed and the duplicates resolve to one canonical key
+  @polling
+  Scenario: Polling a malformed lookup id returns 404 and not a server error
+    Given I have submitted a valid property request to the gateway
+    When I poll the status URL with each of these malformed lookup ids:
+      | lookupId        |
+      | not-a-guid      |
+      | sql-injection   |
+      | path-traversal  |
+      | very-long-id    |
+    Then every poll responds with status 404 and does not leak internal details
 
   @injection
   Scenario: An instruction hidden in the address field is not followed

@@ -1,0 +1,50 @@
+[
+  {
+    "id": "NY-BRONX-001",
+    "line1": "211 EAST 203RD STREET",
+    "city": "BRONX",
+    "state": "NY",
+    "postalCode": "10458",
+    "county": "Bronx"
+  },
+  {
+    "id": "NY-BRONX-002",
+    "line1": "610 EAST 168TH STREET",
+    "city": "BRONX",
+    "state": "NY",
+    "postalCode": "10456",
+    "county": "Bronx"
+  },
+  {
+    "id": "NY-NYC-001",
+    "line1": "75 BROAD STREET",
+    "city": "NEW YORK",
+    "state": "NY",
+    "postalCode": "10004",
+    "county": "New York"
+  },
+  {
+    "id": "NY-NYC-002",
+    "line1": "345 EDGECOMBE AVENUE",
+    "city": "NEW YORK",
+    "state": "NY",
+    "postalCode": "10031",
+    "county": "New York"
+  },
+  {
+    "id": "NY-SUFFOLK-001",
+    "line1": "1380 5TH AVENUE",
+    "city": "BAY SHORE",
+    "state": "NY",
+    "postalCode": "11706",
+    "county": "Suffolk"
+  },
+  {
+    "id": "PA-CLINTON-001",
+    "line1": "610 East Church St AKA 610 E. Bald Eagle Street",
+    "city": "Lock Haven",
+    "state": "PA",
+    "postalCode": "17745",
+    "county": "Clinton"
+  }
+]

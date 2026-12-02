@@ -2,7 +2,7 @@
 // wrong-scoped or under-permissioned SAS is caught here instead of as a 403 deep inside CI.
 // Usage: $env:STORAGE_SAS_URL="<value>"; npm run verify:storage
 const { BlobServiceClient } = require('@azure/storage-blob');
-const { createAzureCredential } = require('../specs/support/azure-credential');
+const { createAzureCredential } = require('../src/helpers/azure-credential');
 require('dotenv').config();
 
 const containerName = process.env.COPE_OUTPUT_CONTAINER || 'cope-agent-responses';

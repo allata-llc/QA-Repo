@@ -6,18 +6,18 @@ const {
   formatSummary,
   selectAddresses,
   toGatewayRequests
-} = require('../support/cope-batch');
-const { gatewayConfig, log, pollUntilCompleted, submitRequests } = require('../support/cope-gateway');
+} = require('../src/services/cope-batch');
+const { gatewayConfig, log, pollUntilCompleted, submitRequests } = require('../src/services/cope-gateway');
 
 Given('the Cope gateway integration is configured', function () {
   this.copeConfig = gatewayConfig();
   log(`Gateway configured: ${this.copeConfig.submitUrl}`);
 });
 
-// Addresses are looked up by line 1 in the result workbooks so the sheets stay the source of truth.
-When('I submit these addresses from the cope results workbooks through the cope gateway:', { timeout: 5 * 60 * 1000 }, async function (table) {
+// Addresses are looked up by line 1 in test-data/addresses.json.
+When('I submit these addresses from the master address file through the cope gateway:', { timeout: 5 * 60 * 1000 }, async function (table) {
   const expected = table.hashes();
-  const selected = await selectAddresses(expected.map(row => row.address));
+  const selected = selectAddresses(expected.map(row => row.address));
   this.copeExpected = expected;
   this.copeStatusUrls = [(await submitRequests(this.copeConfig, toGatewayRequests(selected))).statusUrl];
   this.copeSubmittedCount = selected.length;

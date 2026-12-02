@@ -1,6 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { classifyResult, classifyResults, loadAddresses, toGatewayRequests } = require('../specs/support/cope-batch');
+const {
+  classifyResult,
+  classifyResults,
+  loadAddresses,
+  selectAddresses,
+  selectById,
+  toGatewayRequests
+} = require('../../src/services/cope-batch');
 
 const result = (status, matchType, extra = {}) => ({
   canonical_key: `key-${status}-${matchType}`,
@@ -46,11 +53,35 @@ test('classified results carry the address line so they can be matched to the in
   assert.equal(classified.line1, '75 BROAD STREET');
 });
 
-test('loads the unique addresses from the result workbooks with a county for each zip', async () => {
-  const addresses = await loadAddresses();
+test('every master address has the required fields, a unique id and no duplicate address', () => {
+  const addresses = loadAddresses();
   assert.ok(addresses.length > 0);
-  assert.equal(new Set(addresses.map(a => a.clientRef)).size, addresses.length);
+  assert.equal(new Set(addresses.map(a => a.id)).size, addresses.length);
 
-  const requests = toGatewayRequests(addresses);
-  assert.ok(requests.every(r => r.address.line1 && r.address.county && /^\d{5}$/.test(r.address.postalCode)));
+  for (const a of addresses) {
+    for (const field of ['id', 'line1', 'city', 'state', 'postalCode', 'county']) {
+      assert.ok(a[field], `${a.id ?? a.line1} is missing ${field}`);
+    }
+    assert.match(a.postalCode, /^\d{5}$/, `${a.id} zip`);
+    assert.match(a.state, /^[A-Z]{2}$/, `${a.id} state`);
+  }
+
+  const keys = addresses.map(a => [a.line1, a.city, a.state, a.postalCode].join('|').toUpperCase());
+  assert.equal(new Set(keys).size, keys.length, 'duplicate address in addresses.json');
+});
+
+test('selects addresses by line 1 (case-insensitive) and by id, and throws for unknown ones', () => {
+  assert.equal(selectAddresses(['75 broad street'])[0].id, 'NY-NYC-001');
+  assert.equal(selectById(['NY-NYC-001'])[0].line1, '75 BROAD STREET');
+  assert.throws(() => selectAddresses(['1 Nowhere Rd']), /not found/);
+  assert.throws(() => selectById(['NOPE']), /not found/);
+});
+
+test('builds gateway requests with the record id as clientRef and a configurable maxAgeDays', () => {
+  const [address] = selectById(['NY-NYC-001']);
+  const [defaultRequest] = toGatewayRequests([address]);
+  assert.equal(defaultRequest.clientRef, 'NY-NYC-001');
+  assert.equal(defaultRequest.maxAgeDays, 365);
+  assert.equal(defaultRequest.address.county, 'New York');
+  assert.equal(toGatewayRequests([address], { maxAgeDays: 0 })[0].maxAgeDays, 0);
 });

@@ -7,8 +7,8 @@ Feature: Cope pipeline end-to-end through the gateway
     Given the Cope gateway integration is configured
 
   @headless @batch
-  Scenario: Submit four workbook addresses and report successful, unmatched and failed counts
-    When I submit these addresses from the cope results workbooks through the cope gateway:
+  Scenario: Submit four master-file addresses and report successful, unmatched and failed counts
+    When I submit these addresses from the master address file through the cope gateway:
       | address                                         | outcome    | reason                  |
       | 75 BROAD STREET                                 | successful |                         |
       | 1380 5TH AVENUE                                 | unmatched  | not_found               |

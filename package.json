@@ -5,22 +5,19 @@
   "main": "index.js",
   "scripts": {
     "install-browsers": "npx playwright install",
-    "test:unit": "node --test \"test/**/*.test.js\"",
-    "test:validate": "npx cucumber-js specs --require specs/support --require specs/steps --dry-run",
-    "test:bdd": "npx cucumber-js specs --require specs/support --require specs/steps --tags \"not @integration\"",
-    "test:integration": "npx cucumber-js specs --require specs/support --require specs/steps --tags \"@integration and not @known-gap\"",
-    "test:integration:mcp": "npx cucumber-js specs --require specs/support --require specs/steps --tags @mcp",
-    "test:integration:pipeline": "npx cucumber-js specs --require specs/support --require specs/steps --tags \"@pipeline and not @live\"",
-    "test:integration:pipeline:live": "npx cucumber-js specs --require specs/support --require specs/steps --tags \"@pipeline and @live\"",
-    "test:integration:cope-e2e": "npx cucumber-js specs --require specs/support --require specs/steps --tags \"@cope and @live and not @ui\"",
-    "test:integration:cope-api": "npx cucumber-js specs --require specs/support --require specs/steps --tags \"@gateway-api and not @known-gap\"",
-    "test:integration:cope-api:known-gaps": "npx cucumber-js specs --require specs/support --require specs/steps --tags \"@gateway-api and @known-gap\"",
-    "test:integration:storage-tables": "npx cucumber-js specs --require specs/support --require specs/steps --tags @storage-tables",
-    "test:integration:azure-portal": "npx cucumber-js specs --require specs/support --require specs/steps --tags \"@azure-portal\"",
+    "test:unit": "node --test \"tests/unit/**/*.test.js\"",
+    "test:validate": "npx cucumber-js --dry-run",
+    "test:bdd": "npx cucumber-js --tags \"not @integration\"",
+    "test:integration": "npx cucumber-js --tags @integration",
+    "test:integration:mcp": "npx cucumber-js --tags @mcp",
+    "test:integration:cope-e2e": "npx cucumber-js --tags \"@cope and @live and not @ui\"",
+    "test:integration:cope-api": "npx cucumber-js --tags @gateway-api",
+    "test:integration:cope-orchestrator": "npx cucumber-js --tags @orchestrator",
+    "test:integration:azure-portal": "npx cucumber-js --tags \"@azure-portal\"",
     "auth:azure-portal": "node scripts/capture-azure-storage-state.js",
     "totp": "node scripts/totp-code.js",
     "verify:storage": "node scripts/verify-storage-sas.js",
-    "test:bdd:report": "node -e \"require('fs').mkdirSync('reports', { recursive: true })\" && npx cucumber-js specs --require specs/support --require specs/steps --format json:reports/cucumber-report.json && node scripts/generate-report.js",
+    "test:bdd:report": "node -e \"require('fs').mkdirSync('reports', { recursive: true })\" && npx cucumber-js --format json:reports/cucumber-report.json && node scripts/generate-report.js",
     "report": "npm run test:bdd:report"
   },
   "keywords": [],
@@ -28,7 +25,6 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "@azure/data-tables": "^13.3.2",
     "@azure/identity": "^4.4.1",
     "@azure/service-bus": "^7.9.4",
     "@azure/storage-blob": "^12.24.0",
@@ -36,7 +32,6 @@
     "@types/node": "^26.2.0",
     "dotenv": "^16.4.5",
     "exceljs": "^4.4.0",
-    "long": "^5.3.2",
     "playwright": "^1.62.1"
   }
 }
