@@ -52,12 +52,7 @@ Feature: Cope gateway API contract
       | http://192.168.1.10/hook                   |
       | http://169.254.169.254/latest/meta-data/   |
       | file:///etc/passwd                         |
-
-    # The existing end-to-end scenarios submit with a localhost callback and are accepted.
-    @known-gap
-    Examples:
-      | callbackUrl            |
-      | http://localhost:5173/ |
+      | http://localhost:5173/                     |
 
   @polling
   Scenario: A valid payload returns 202 with a lookup id and a status URL
