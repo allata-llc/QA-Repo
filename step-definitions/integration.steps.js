@@ -74,4 +74,58 @@ Then('the MCP tool list response is valid', function () {
   assert.ok(Array.isArray(this.mcpResponse?.result?.tools), 'MCP tools/list response did not contain a tools array');
 });
 
+When('I call the MCP tool {string} with arguments:', async function (name, docString) {
+  await sendMcpRequest(this, {
+    jsonrpc: '2.0',
+    id: 100,
+    method: 'tools/call',
+    params: { name, arguments: JSON.parse(docString) }
+  });
+});
+
+// Tool payload is structuredContent, or JSON text content as a fallback.
+function toolResult(world) {
+  const result = world.mcpResponse?.result;
+  assert.ok(result, `No result in MCP response: ${JSON.stringify(world.mcpResponse)}`);
+  if (result.structuredContent) return result.structuredContent;
+  return JSON.parse(result.content?.[0]?.text ?? 'null');
+}
+
+function datasets(world) {
+  const data = toolResult(world).data;
+  assert.ok(data?.datasets, `Tool result has no datasets: ${JSON.stringify(toolResult(world)).slice(0, 500)}`);
+  return data.datasets;
+}
+
+Then('the MCP tool result status is {string}', function (status) {
+  assert.equal(this.mcpResponse?.result?.isError, false, 'Tool call was reported as a protocol-level error');
+  assert.equal(toolResult(this).status, status);
+});
+
+Then('the MCP tool result error code is {string} and not retryable', function (code) {
+  const { error } = toolResult(this);
+  assert.equal(error?.code, code);
+  assert.equal(error.retryable, false);
+});
+
+Then('the MCP dataset {string} has at least {int} record(s)', function (name, min) {
+  const dataset = datasets(this)[name];
+  assert.ok(dataset, `Dataset ${name} missing; got ${Object.keys(datasets(this)).join(', ')}`);
+  assert.equal(dataset.error ?? null, null, `Dataset ${name} reported an error`);
+  assert.ok(dataset.records.length >= min, `Dataset ${name} has ${dataset.records.length} records, expected at least ${min}`);
+});
+
+Then('every MCP dataset is empty without errors', function () {
+  const entries = Object.entries(datasets(this));
+  assert.ok(entries.length > 0, 'Tool returned no datasets');
+  for (const [name, dataset] of entries) {
+    assert.equal(dataset.error ?? null, null, `Dataset ${name} reported an error`);
+    assert.equal(dataset.records.length, 0, `Dataset ${name} returned records for an address that should not exist`);
+  }
+});
+
+Then('the MCP call is reported as a tool error', function () {
+  assert.equal(this.mcpResponse?.result?.isError, true, `Expected isError=true, got ${JSON.stringify(this.mcpResponse).slice(0, 500)}`);
+});
+
 module.exports = {};
