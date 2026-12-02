@@ -84,9 +84,11 @@ Azure AI Foundry settings, and credentials described in the pipeline
 repository's README.
 
 Notes
-- Feature files live in `specs/`.
-- Cucumber World is `specs/support/world.js` which wires Playwright and page objects.
-- Step definitions are in `specs/steps/`; integration steps are isolated in `integration.steps.js`.
+- Feature files live in `features/`, grouped by area (`gateway`, `service-bus`, `pipeline`, `mcp`, `notifications`).
+- Cucumber World and hooks are in `support/world.js`; `cucumber.js` holds the paths and `require` globs.
+- Step definitions are in `step-definitions/`; integration steps are isolated in `integration.steps.js`.
+- `src/services/` holds the clients and domain logic the steps call, `src/helpers/` the generic utilities they build on, and `src/pages/` the Playwright page objects.
+- Test data is in `test-data/`, unit tests in `tests/unit/`, and further docs in `docs/`.
 
 The `@storage-tables` scenario is a non-UI integration test. It publishes the request through
 the Service Bus SDK, polls `NotificationLog` through the Azure Tables SDK, and asserts a 2xx
@@ -103,7 +105,7 @@ There are two different auth problems here, and conflating them is what caused t
 
 ### 1. Service Bus / Blob Storage - GitHub OIDC federated identity
 
-The SDK-based tests never use a user session. The job requests a short-lived token from GitHub and exchanges it with Entra at run time (`specs/support/azure-credential.js`). Nothing is stored, so nothing can go stale. Client secrets are still accepted as a fallback, but they expire (24 months max), so OIDC is preferred.
+The SDK-based tests never use a user session. The job requests a short-lived token from GitHub and exchanges it with Entra at run time (`src/helpers/azure-credential.js`). Nothing is stored, so nothing can go stale. Client secrets are still accepted as a fallback, but they expire (24 months max), so OIDC is preferred.
 
 One-time setup on the app registration:
 
@@ -126,7 +128,7 @@ The `@azure-portal` scenario drives the same business flow through the portal. I
 npm run test:integration:azure-portal
 ```
 
-It needs an interactive Entra sign-in. On an Entra-joined machine single sign-on completes automatically and no credentials are required. Elsewhere, set `AZURE_PORTAL_USERNAME`, `AZURE_PORTAL_PASSWORD` and `TOTP_SECRET` (an authenticator seed, see `specs/support/totp.js`) and a code is generated per run.
+It needs an interactive Entra sign-in. On an Entra-joined machine single sign-on completes automatically and no credentials are required. Elsewhere, set `AZURE_PORTAL_USERNAME`, `AZURE_PORTAL_PASSWORD` and `TOTP_SECRET` (an authenticator seed, see `src/helpers/totp.js`) and a code is generated per run.
 
 Automating this in CI was attempted and abandoned: the tenant presents a FIDO2/passkey prompt to GitHub runners, and scripting around phishing-resistant sign-in would mean putting a real account's password and a permanent MFA bypass into GitHub secrets for no additional coverage.
 
@@ -150,7 +152,7 @@ a test job).
 Every test job runs on each push/PR to `main`, plus a nightly run at 06:00 UTC to catch
 environment drift on quiet days.
 
-- **`unit`** - `npm run test:unit` (`node --test`) over `test/`. Pure logic: TOTP code
+- **`unit`** - `npm run test:unit` (`node --test`) over `tests/unit/`. Pure logic: TOTP code
   generation against the RFC 4226/4648 vectors, Service Bus payload building.
 - **`bdd`** - `npm run test:validate`, a Cucumber `--dry-run` that parses every feature file
   and binds each step to a definition without executing it, so undefined/ambiguous/renamed

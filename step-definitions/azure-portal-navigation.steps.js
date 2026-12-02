@@ -3,10 +3,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { Given, When, Then, After } = require('@cucumber/cucumber');
-const { AzurePortalPage } = require('../pages/azure-portal.page');
-const { signInWithTotp } = require('../support/microsoft-login');
+const { AzurePortalPage } = require('../src/pages/azure-portal.page');
+const { signInWithTotp } = require('../src/helpers/microsoft-login');
 
-const defaultStorageStatePath = path.join(__dirname, '..', '..', '.auth', 'azure-portal-state.json');
+const defaultStorageStatePath = path.join(__dirname, '..', '.auth', 'azure-portal-state.json');
 
 // Two sign-in paths:
 // 1. TOTP (the only path used in CI) - set AZURE_PORTAL_USERNAME/AZURE_PORTAL_PASSWORD/

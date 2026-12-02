@@ -1,6 +1,6 @@
 const { When, Then } = require('@cucumber/cucumber');
 const assert = require('node:assert/strict');
-const { recordsForMessage } = require('../support/notification-log');
+const { recordsForMessage } = require('../src/services/notification-log');
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));

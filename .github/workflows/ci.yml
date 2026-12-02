@@ -13,7 +13,7 @@ name: CI
 #   accepted as a fallback, but they expire (max 24 months) and OIDC is preferred.
 #
 #   Azure Portal UI (user sign-in) -> TOTP. A real MFA code is generated per run from
-#   TOTP_SECRET (specs/support/totp.js, RFC 6238), so there is no captured session to
+#   TOTP_SECRET (src/helpers/totp.js, RFC 6238), so there is no captured session to
 #   refresh. The old storage-state path is local-development only; CI refuses it because it
 #   expires within hours and would guarantee a red build eventually.
 #
@@ -96,7 +96,7 @@ jobs:
       - name: Run BDD scenarios
         run: |
           mkdir -p reports
-          npx cucumber-js specs --require specs/support --require specs/steps --tags "not @integration" --format json:reports/cucumber-report.json
+          npx cucumber-js --tags "not @integration" --format json:reports/cucumber-report.json
       - name: Generate HTML report
         if: ${{ !cancelled() }}
         run: node scripts/generate-report.js

@@ -1,8 +1,7 @@
 @integration @cope @gateway-api
 Feature: Cope gateway API contract
-  Black-box checks of the gateway, polling and cache behaviour described in test/test_cases.md
-  (sections 1, 3 and 8). Scenarios tagged @known-gap describe the specified behaviour but are
-  currently observed to fail; they are excluded from the CI run until the gateway is fixed.
+  Black-box checks of the gateway, polling and cache behaviour described in docs/test_cases.md
+  (sections 1, 3 and 8).
 
   Background:
     Given the Cope gateway integration is configured

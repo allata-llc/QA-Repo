@@ -9,7 +9,7 @@ const {
   namespaceHost,
   peekDeadLetterQueue,
   peekQueue
-} = require('../support/service-bus-sas');
+} = require('../src/services/service-bus-sas');
 
 const peekMaxMessages = () => Number(process.env.SERVICE_BUS_PEEK_MAX_MESSAGES || 32);
 const pollIntervalMs = () => Number(process.env.SERVICE_BUS_PEEK_INTERVAL_MS || 5000);

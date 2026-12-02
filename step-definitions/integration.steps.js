@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { Given, When, Then } = require('@cucumber/cucumber');
-const { connectPipelineServiceBus } = require('../support/pipeline-service-bus');
+const { connectPipelineServiceBus } = require('../src/services/pipeline-service-bus');
 
 const mcpUrl = () => process.env.MCP_SERVER_URL || 'http://127.0.0.1:7071/mcp';
 const pipelineRepo = () => process.env.PIPELINE_FUNCTION_REPO || path.resolve('..', 'pipeline-function');

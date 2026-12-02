@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Given, When, Then } = require('@cucumber/cucumber');
-const { createUniqueCorrelationId } = require('../support/cope-pipeline');
-const { selectAddresses, selectById, toGatewayRequests } = require('../support/cope-batch');
+const { createUniqueCorrelationId } = require('../src/services/cope-pipeline');
+const { selectAddresses, selectById, toGatewayRequests } = require('../src/services/cope-batch');
 const {
   buildSubmitBody,
   getAccessToken,
@@ -12,7 +12,7 @@ const {
   rawRequest,
   sleep,
   submitRequests
-} = require('../support/cope-gateway');
+} = require('../src/services/cope-gateway');
 
 const COMPLETION_TIMEOUT_MS = 15 * 60 * 1000;
 // Master record used as the base for every request; tests override line1 or other fields as needed.

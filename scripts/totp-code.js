@@ -1,7 +1,7 @@
 // Prints the current TOTP code for TOTP_SECRET so you can verify a seed copied during
 // authenticator enrollment actually works, before putting it in GitHub secrets.
 // Put TOTP_SECRET in .env (gitignored) to keep the seed out of shell history.
-const { generateTotp, secondsRemainingInWindow } = require('../specs/support/totp');
+const { generateTotp, secondsRemainingInWindow } = require('../src/helpers/totp');
 require('dotenv').config();
 
 const secret = (process.env.TOTP_SECRET || '').trim();

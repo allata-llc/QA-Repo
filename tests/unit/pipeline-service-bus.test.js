@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {
   connectPipelineServiceBus,
   resolvePipelineServiceBusConfig
-} = require('../specs/support/pipeline-service-bus');
+} = require('../../src/services/pipeline-service-bus');
 
 test('resolvePipelineServiceBusConfig prefers SERVICE_BUS_CONNECTION when present', () => {
   assert.deepEqual(

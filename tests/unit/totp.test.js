@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { base32Decode, generateHotp } = require('../specs/support/totp');
+const { base32Decode, generateHotp } = require('../../src/helpers/totp');
 
 test('base32Decode matches RFC 4648 test vectors', () => {
   assert.equal(base32Decode('MY======').toString('utf8'), 'f');

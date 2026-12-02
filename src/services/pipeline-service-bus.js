@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { ServiceBusClient } = require('@azure/service-bus');
-const { createAzureCredential } = require('./azure-credential');
+const { createAzureCredential } = require('../helpers/azure-credential');
 
 function resolvePipelineServiceBusConfig(env = process.env) {
   const connection = env.SERVICE_BUS_CONNECTION?.trim();

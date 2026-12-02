@@ -7,7 +7,7 @@ const {
   selectAddresses,
   selectById,
   toGatewayRequests
-} = require('../specs/support/cope-batch');
+} = require('../../src/services/cope-batch');
 
 const result = (status, matchType, extra = {}) => ({
   canonical_key: `key-${status}-${matchType}`,

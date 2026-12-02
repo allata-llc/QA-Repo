@@ -1,6 +1,6 @@
 const { ServiceBusClient } = require('@azure/service-bus');
 const { TableClient, odata } = require('@azure/data-tables');
-const { createAzureCredential } = require('./azure-credential');
+const { createAzureCredential } = require('../helpers/azure-credential');
 
 const defaultNamespace = 'sb-sn-data-dev.servicebus.windows.net';
 const defaultTableAccountUrl = 'https://stsndatadevvaike.table.core.windows.net';

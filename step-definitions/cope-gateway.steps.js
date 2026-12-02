@@ -1,14 +1,14 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { Given, When, Then } = require('@cucumber/cucumber');
-const { createUniqueCorrelationId } = require('../support/cope-pipeline');
+const { createUniqueCorrelationId } = require('../src/services/cope-pipeline');
 const {
   classifyResults,
   formatSummary,
   selectAddresses,
   toGatewayRequests
-} = require('../support/cope-batch');
-const { gatewayConfig, log, pollUntilCompleted, submitRequests } = require('../support/cope-gateway');
+} = require('../src/services/cope-batch');
+const { gatewayConfig, log, pollUntilCompleted, submitRequests } = require('../src/services/cope-gateway');
 
 Given('the Cope gateway integration is configured', function () {
   this.copeConfig = gatewayConfig();
@@ -30,7 +30,7 @@ When('I submit a property request through the cope gateway with client reference
     this.copeSubmittedCount = 1;
   });
 
-// Addresses are looked up by line 1 in specs/support/test-data/addresses.json.
+// Addresses are looked up by line 1 in test-data/addresses.json.
 When('I submit these addresses from the master address file through the cope gateway:', { timeout: 5 * 60 * 1000 }, async function (table) {
   const expected = table.hashes();
   const selected = selectAddresses(expected.map(row => row.address));

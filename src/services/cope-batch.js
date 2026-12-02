@@ -1,4 +1,4 @@
-const ADDRESSES_FILE = './test-data/addresses.json';
+const ADDRESSES_FILE = '../../test-data/addresses.json';
 
 function loadAddresses() {
   return require(ADDRESSES_FILE);

@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const Long = require('long');
 const { ServiceBusClient } = require('@azure/service-bus');
-const { createAzureCredential } = require('./azure-credential');
+const { createAzureCredential } = require('../helpers/azure-credential');
 
 const DEFAULT_SAS_TTL_SECONDS = 3600;
 const SERVICE_BUS_API_VERSION = '2021-05';

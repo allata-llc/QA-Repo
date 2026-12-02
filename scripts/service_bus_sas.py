@@ -1,4 +1,4 @@
-"""Reference implementation of the SAS-over-REST send that specs/cope-service-bus-sas.feature automates.
+"""Reference implementation of the SAS-over-REST send that features/service-bus/cope-service-bus-sas.feature automates.
 
 The bulk-send-key primary key is read from the environment so it is never committed:
     setx SERVICE_BUS_SAS_KEY "<primary key from cope-pocsb > cope-requests > bulk-send-key>"
