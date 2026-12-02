@@ -3,6 +3,10 @@ const { Given, When, Then } = require('@cucumber/cucumber');
 
 const mcpUrl = () => process.env.MCP_SERVER_URL || 'http://127.0.0.1:7071/mcp';
 
+// The deployed server can be slow on a cold start or a slow upstream lookup.
+const MCP_REQUEST_TIMEOUT_MS = 120 * 1000;
+const MCP_STEP_TIMEOUT_MS = 150 * 1000;
+
 function mcpHeaders(world) {
   return {
     Accept: 'application/json, text/event-stream',
@@ -28,7 +32,8 @@ async function readMcpResponse(response) {
 async function sendMcpRequest(world, request) {
   const response = await world.request.post(mcpUrl(), {
     headers: mcpHeaders(world),
-    data: request
+    data: request,
+    timeout: MCP_REQUEST_TIMEOUT_MS
   });
 
   world.mcpSessionId = response.headers()['mcp-session-id'] || world.mcpSessionId;
@@ -41,7 +46,7 @@ Given('the MCP server integration is configured', function () {
   this.mcpUrl = mcpUrl();
 });
 
-When('I initialize an MCP session', async function () {
+When('I initialize an MCP session', { timeout: MCP_STEP_TIMEOUT_MS }, async function () {
   await sendMcpRequest(this, {
     jsonrpc: '2.0',
     id: 1,
@@ -55,12 +60,13 @@ When('I initialize an MCP session', async function () {
 
   const notification = await this.request.post(this.mcpUrl, {
     headers: mcpHeaders(this),
-    data: { jsonrpc: '2.0', method: 'notifications/initialized' }
+    data: { jsonrpc: '2.0', method: 'notifications/initialized' },
+    timeout: MCP_REQUEST_TIMEOUT_MS
   });
   assert.ok([200, 202].includes(notification.status()));
 });
 
-When('I list the MCP tools', async function () {
+When('I list the MCP tools', { timeout: MCP_STEP_TIMEOUT_MS }, async function () {
   await sendMcpRequest(this, {
     jsonrpc: '2.0',
     id: 2,
@@ -74,7 +80,7 @@ Then('the MCP tool list response is valid', function () {
   assert.ok(Array.isArray(this.mcpResponse?.result?.tools), 'MCP tools/list response did not contain a tools array');
 });
 
-When('I call the MCP tool {string} with arguments:', async function (name, docString) {
+When('I call the MCP tool {string} with arguments:', { timeout: MCP_STEP_TIMEOUT_MS }, async function (name, docString) {
   await sendMcpRequest(this, {
     jsonrpc: '2.0',
     id: 100,
