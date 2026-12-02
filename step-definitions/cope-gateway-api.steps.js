@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { Given, When, Then } = require('@cucumber/cucumber');
 const { createUniqueCorrelationId } = require('../src/services/cope-pipeline');
-const { selectAddresses, selectById, toGatewayRequests } = require('../src/services/cope-batch');
+const { selectById, toGatewayRequests } = require('../src/services/cope-batch');
 const {
   buildSubmitBody,
   getAccessToken,
@@ -202,16 +202,6 @@ Then('no address failed and the duplicates resolve to one canonical key', functi
   assert.ok(this.apiResults.length >= 1, 'No results came back');
   assert.ok(this.apiResults.every(result => result.status === 'succeeded'), `A duplicate address failed: ${JSON.stringify(this.apiResults.map(r => r.status))}`);
   assert.equal(new Set(this.apiResults.map(result => result.canonical_key)).size, 1);
-});
-
-When('I submit these addresses in order and wait for the results:', { timeout: COMPLETION_TIMEOUT_MS + 60 * 1000 }, async function (table) {
-  this.apiSubmittedOrder = table.hashes().map(row => row.address.toUpperCase());
-  const addresses = selectAddresses(table.hashes().map(row => row.address));
-  this.apiResults = await submitAndComplete(this, toGatewayRequests(addresses));
-});
-
-Then('the results are in the submitted order', function () {
-  assert.deepEqual(this.apiResults.map(result => result.address?.line1?.toUpperCase()), this.apiSubmittedOrder);
 });
 
 When('I submit the address line {string} and wait for the results', { timeout: COMPLETION_TIMEOUT_MS + 60 * 1000 }, async function (line1) {

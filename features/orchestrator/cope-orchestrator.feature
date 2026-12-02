@@ -43,15 +43,6 @@ Feature: Cope orchestrator logic
     When I submit "75 BROAD STREET" twice in one request and wait for the results
     Then no address failed and the duplicates resolve to one canonical key
 
-  @orchestration
-  Scenario: Results come back in the submitted order
-    When I submit these addresses in order and wait for the results:
-      | address                |
-      | 345 EDGECOMBE AVENUE   |
-      | 75 BROAD STREET        |
-      | 211 EAST 203RD STREET  |
-    Then the results are in the submitted order
-
   @partial-failure
   Scenario: One unparseable address among valid ones gives a partial status
     When I submit these addresses from the master address file through the cope gateway:

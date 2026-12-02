@@ -79,7 +79,7 @@ foreach ($row in $rows) {
 }
 Write-Output "Addresses loaded: $($requests.Count)"
 
-$body = @{ callbackUrl = 'http://localhost:5173/'; requests = $requests } | ConvertTo-Json -Depth 10
+$body = @{ callbackUrl = 'https://httpbin.org/post'; requests = $requests } | ConvertTo-Json -Depth 10
 $token = Get-Token
 try {
   $submit = Invoke-RestMethod -Method Post -Uri $submitUrl -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body $body
