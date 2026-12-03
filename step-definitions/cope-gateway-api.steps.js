@@ -190,8 +190,19 @@ Then('the result is served from the cache', function () {
   assert.equal(this.apiResults[0].cached, true, `Result was not served from the cache: ${JSON.stringify({ status: this.apiResults[0].status, cached: this.apiResults[0].cached })}`);
 });
 
-Then('the result has the same canonical key as the original address', function () {
-  assert.equal(this.apiResults[0].canonical_key, this.apiOriginal.result.canonical_key);
+When('I submit each of these spellings of the address again and wait for the results:', { timeout: COMPLETION_TIMEOUT_MS + 60 * 1000 }, async function (table) {
+  this.apiVariantResults = await Promise.all(table.hashes().map(async ({ variant }) => {
+    const [result] = await submitAndComplete(this, [requestFor(variant, 'api-cache')]);
+    return { variant, result };
+  }));
+});
+
+Then('every spelling is served from the cache with the same canonical key as the original address', function () {
+  for (const { variant, result } of this.apiVariantResults) {
+    assert.ok(result, `No result came back for "${variant}"`);
+    assert.equal(result.cached, true, `"${variant}" was not served from the cache: ${JSON.stringify({ status: result.status, cached: result.cached })}`);
+    assert.equal(result.canonical_key, this.apiOriginal.result.canonical_key, `"${variant}" has a different canonical key`);
+  }
 });
 
 When('I submit {string} twice in one request and wait for the results', { timeout: COMPLETION_TIMEOUT_MS + 60 * 1000 }, async function (line1) {

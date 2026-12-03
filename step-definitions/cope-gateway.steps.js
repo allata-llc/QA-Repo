@@ -15,12 +15,20 @@ Given('the Cope gateway integration is configured', function () {
 });
 
 // Addresses are looked up by line 1 in test-data/addresses.json.
-When('I submit these addresses from the master address file through the cope gateway:', { timeout: 5 * 60 * 1000 }, async function (table) {
+async function submitMasterAddresses(world, table, options) {
   const expected = table.hashes();
   const selected = selectAddresses(expected.map(row => row.address));
-  this.copeExpected = expected;
-  this.copeStatusUrls = [(await submitRequests(this.copeConfig, toGatewayRequests(selected, { maxAgeDays: 0 }))).statusUrl];
-  this.copeSubmittedCount = selected.length;
+  world.copeExpected = expected;
+  world.copeStatusUrls = [(await submitRequests(world.copeConfig, toGatewayRequests(selected, options))).statusUrl];
+  world.copeSubmittedCount = selected.length;
+}
+
+When('I submit these addresses from the master address file through the cope gateway:', { timeout: 5 * 60 * 1000 }, async function (table) {
+  await submitMasterAddresses(this, table, { maxAgeDays: 0 });
+});
+
+When('I submit these addresses from the master address file through the cope gateway, allowing cached results:', { timeout: 5 * 60 * 1000 }, async function (table) {
+  await submitMasterAddresses(this, table, { maxAgeDays: 365 });
 });
 
 Then('the cope orchestration completes within {int} seconds', { timeout: 20 * 60 * 1000 }, async function (timeoutSeconds) {

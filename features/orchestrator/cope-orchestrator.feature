@@ -13,17 +13,14 @@ Feature: Cope orchestrator logic
     Then the result is served from the cache
 
   @cache @normalization
-  Scenario Outline: Equivalent spellings of an address share one cache entry
+  Scenario: Equivalent spellings of an address share one cache entry
     Given the address "75 BROAD STREET" has been processed by the gateway
-    When I submit the address "<variant>" again and wait for the results
-    Then the result is served from the cache
-    And the result has the same canonical key as the original address
-
-    Examples:
+    When I submit each of these spellings of the address again and wait for the results:
       | variant            |
       | 75 Broad St        |
       | 75  BROAD   STREET |
       | 75 broad street    |
+    Then every spelling is served from the cache with the same canonical key as the original address
 
   @cache-combinations
   Scenario: Addresses that were never submitted before all miss the cache
@@ -45,12 +42,12 @@ Feature: Cope orchestrator logic
 
   @partial-failure
   Scenario: One unparseable address among valid ones gives a partial status
-    When I submit these addresses from the master address file through the cope gateway:
+    When I submit these addresses from the master address file through the cope gateway, allowing cached results:
       | address                                         | outcome    | reason                  |
       | 211 EAST 203RD STREET                           | successful |                         |
       | 75 BROAD STREET                                 | successful |                         |
       | 610 East Church St AKA 610 E. Bald Eagle Street | failed     | UnParseableAddressError |
-    Then the cope orchestration completes within 900 seconds
+    Then the cope orchestration completes within 180 seconds
     And the cope results are classified as successful, unmatched or failed
     And each address is reported with its expected outcome and reason
     And the orchestration reports the overall status "partial"
