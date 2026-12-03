@@ -1,9 +1,8 @@
 name: CI
 
-# Single consolidated pipeline for all 3 feature files (replaces the previous
-# bdd-tests.yml, integration-tests.yml, azure-portal-e2e.yml, live-tests.yml,
-# playwright.yml). copilot-setup-steps.yml stays separate - it's the special
-# file GitHub's Copilot coding agent uses to prep its own sandbox, not a test job.
+# REFERENCE ONLY - this is the GitHub Actions workflow the suites ran under during
+# development. It is not active here; to use it, copy it to .github/workflows/ci.yml.
+# See README.md > "CI/CD integration".
 #
 # The gateway scenarios authenticate with a dedicated app's client secret
 # (COPE_CLIENT_SECRET). The job that needs it is gated on the "preflight" job, which
