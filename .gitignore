@@ -1,14 +1,5 @@
-# Playwright
 node_modules/
-/test-results/
-/playwright-report/
-/blob-report/
-/playwright/.cache/
-/playwright/.auth/
 /reports/
 
 # Secrets
 .env
-
-# Playwright MCP scratch snapshots
-/.playwright-mcp/

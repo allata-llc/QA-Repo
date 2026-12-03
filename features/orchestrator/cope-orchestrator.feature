@@ -1,7 +1,7 @@
 @integration @cope @orchestrator
 Feature: Cope orchestrator logic
-  Black-box checks of the orchestrator through the gateway, from docs/test_cases.md section 3
-  (cache and normalization, duplicates, ordering, partial failure and fail-fast on permanent errors).
+  Black-box checks of the orchestrator through the gateway: cache and normalization, duplicates,
+  ordering, partial failure and fail-fast on permanent errors.
 
   Background:
     Given the Cope gateway integration is configured

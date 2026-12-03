@@ -1,0 +1,161 @@
+# REFERENCE ONLY - NOT YET RUN ON AZURE DEVOPS.
+# A starting point that mirrors ci-examples/github-actions.yml (the workflow the suites ran
+# under during development). Review and adapt before use; see README.md > "CI/CD integration".
+#
+# Prerequisites in Azure DevOps:
+#   - A variable group per environment named "cope-qa-<environment>" (e.g. cope-qa-dev)
+#     under Pipelines > Library, authorized for this pipeline, containing ALL of:
+#       COPE_CLIENT_SECRET  (mark as secret)
+#       COPE_TENANT_ID, COPE_CLIENT_ID, COPE_API_ID, COPE_SUBMIT_URL, COPE_CALLBACK_URL,
+#       MCP_SERVER_URL
+#     There are no defaults; a missing value fails the suite with the list of missing names.
+#   - Agents need outbound HTTPS to login.microsoftonline.com, the gateway host and the MCP host.
+
+parameters:
+  - name: environment
+    displayName: Target environment (selects the variable group)
+    type: string
+    default: dev
+    values: [dev, stage, prod]
+
+trigger:
+  branches:
+    include: [main]
+
+# For Azure Repos, PR validation is configured with a branch policy instead of this block.
+pr:
+  branches:
+    include: [main]
+
+schedules:
+  - cron: '30 4 * * *'
+    displayName: Daily 04:30 UTC
+    branches:
+      include: [main]
+    always: true
+  - cron: '30 12 * * *'
+    displayName: Daily 12:30 UTC
+    branches:
+      include: [main]
+    always: true
+
+variables:
+  - group: cope-qa-${{ parameters.environment }}
+
+pool:
+  vmImage: ubuntu-latest
+
+jobs:
+  - job: unit
+    displayName: Unit tests
+    timeoutInMinutes: 10
+    steps:
+      - task: UseNode@1
+        inputs:
+          version: '22.x'
+      - script: npm ci
+        displayName: Install dependencies
+      - script: |
+          mkdir -p reports
+          node --test \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=junit --test-reporter-destination=reports/unit.xml \
+            "tests/unit/**/*.test.js"
+        displayName: Run unit tests
+      - task: PublishTestResults@2
+        condition: succeededOrFailed()
+        inputs:
+          testResultsFormat: JUnit
+          testResultsFiles: reports/unit.xml
+          testRunTitle: Unit tests
+
+  - job: validate
+    displayName: Validate feature files (dry run)
+    timeoutInMinutes: 10
+    steps:
+      - task: UseNode@1
+        inputs:
+          version: '22.x'
+      - script: npm ci
+        displayName: Install dependencies
+      - script: npm run test:validate
+        displayName: Bind every step to a definition (no execution)
+
+  - job: mcp
+    displayName: MCP server integration tests
+    timeoutInMinutes: 10
+    steps:
+      - task: UseNode@1
+        inputs:
+          version: '22.x'
+      - script: npm ci
+        displayName: Install dependencies
+      # MCP_SERVER_URL comes from the variable group (non-secret variables are exposed as
+      # environment variables automatically).
+      - script: |
+          mkdir -p reports
+          npm run test:integration:mcp -- --format junit:reports/mcp.xml
+        displayName: Run MCP server tests
+      - task: PublishTestResults@2
+        condition: succeededOrFailed()
+        inputs:
+          testResultsFormat: JUnit
+          testResultsFiles: reports/mcp.xml
+          testRunTitle: MCP server
+
+  - job: cope
+    displayName: Cope gateway suites (E2E, API contract, orchestrator, callback)
+    timeoutInMinutes: 90
+    steps:
+      - task: UseNode@1
+        inputs:
+          version: '22.x'
+      - script: npm ci
+        displayName: Install dependencies
+
+      # Secret variables are NOT exposed to scripts automatically; they must be mapped with env:.
+      # If the variable is missing, ADO passes the literal text "$(COPE_CLIENT_SECRET)".
+      - script: |
+          if [ -z "$COPE_CLIENT_SECRET" ] || [ "$COPE_CLIENT_SECRET" = '$(COPE_CLIENT_SECRET)' ]; then
+            echo "##vso[task.logissue type=error]COPE_CLIENT_SECRET is not set in variable group cope-qa-${{ parameters.environment }}."
+            exit 1
+          fi
+          echo "##vso[task.setvariable variable=copeSecretOk]true"
+          mkdir -p reports
+        displayName: Check gateway credentials
+        env:
+          COPE_CLIENT_SECRET: $(COPE_CLIENT_SECRET)
+
+      # Each suite runs even if a previous one failed (succeededOrFailed), but not when the
+      # credential check failed or the run was cancelled.
+      - script: npm run test:integration:cope-e2e -- --format junit:reports/cope-e2e.xml
+        displayName: Cope pipeline E2E
+        condition: and(succeededOrFailed(), eq(variables['copeSecretOk'], 'true'))
+        env:
+          COPE_CLIENT_SECRET: $(COPE_CLIENT_SECRET)
+
+      - script: npm run test:integration:cope-api -- --format junit:reports/cope-api.xml
+        displayName: Cope gateway API contract
+        condition: and(succeededOrFailed(), eq(variables['copeSecretOk'], 'true'))
+        env:
+          COPE_CLIENT_SECRET: $(COPE_CLIENT_SECRET)
+
+      - script: npm run test:integration:cope-orchestrator -- --format junit:reports/cope-orchestrator.xml
+        displayName: Cope orchestrator
+        condition: and(succeededOrFailed(), eq(variables['copeSecretOk'], 'true'))
+        env:
+          COPE_CLIENT_SECRET: $(COPE_CLIENT_SECRET)
+
+      - script: npm run test:integration:cope-callback -- --format junit:reports/cope-callback.xml
+        displayName: Cope callback failures
+        condition: and(succeededOrFailed(), eq(variables['copeSecretOk'], 'true'))
+        env:
+          COPE_CLIENT_SECRET: $(COPE_CLIENT_SECRET)
+
+      - task: PublishTestResults@2
+        condition: succeededOrFailed()
+        inputs:
+          testResultsFormat: JUnit
+          testResultsFiles: reports/cope-*.xml
+          mergeTestResults: false
+          testRunTitle: Cope gateway

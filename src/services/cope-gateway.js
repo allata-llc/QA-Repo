@@ -12,17 +12,25 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+// Every value is environment-specific, so there are no defaults; a missing value fails fast with the full list.
+const REQUIRED_SETTINGS = {
+  tenantId: 'COPE_TENANT_ID',
+  clientId: 'COPE_CLIENT_ID',
+  clientSecret: 'COPE_CLIENT_SECRET',
+  apiId: 'COPE_API_ID',
+  submitUrl: 'COPE_SUBMIT_URL',
+  callbackUrl: 'COPE_CALLBACK_URL'
+};
+
 function gatewayConfig() {
-  const clientSecret = process.env.COPE_CLIENT_SECRET?.trim();
-  assert.ok(clientSecret, 'Set COPE_CLIENT_SECRET to run cope gateway scenarios');
-  return {
-    tenantId: process.env.COPE_TENANT_ID || '03e832ce-094d-4423-b864-c11e2a626509',
-    clientId: process.env.COPE_CLIENT_ID || '7001531c-5800-47e6-bf98-5edb7a883817',
-    apiId: process.env.COPE_API_ID || '6eb59948-6e24-4124-8383-3acbafcd0160',
-    submitUrl: process.env.COPE_SUBMIT_URL || 'https://func-sn-data-dev-gateway.azurewebsites.net/api/submit',
-    callbackUrl: process.env.COPE_CALLBACK_URL || 'https://httpbin.org/post',
-    clientSecret
-  };
+  const config = {};
+  const missing = [];
+  for (const [key, name] of Object.entries(REQUIRED_SETTINGS)) {
+    config[key] = process.env[name]?.trim();
+    if (!config[key]) missing.push(name);
+  }
+  assert.ok(missing.length === 0, `Missing required settings for the Cope gateway scenarios: ${missing.join(', ')}. See README.md section 2.`);
+  return config;
 }
 
 // Client-credentials token for the gateway API. Requested fresh for each call so a long

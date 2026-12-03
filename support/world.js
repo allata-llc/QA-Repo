@@ -12,7 +12,7 @@ class CustomWorld {
 
 setWorldConstructor(CustomWorld);
 
-// Increase default Cucumber step/hook timeout to allow Playwright browser startup
+// Long-running steps (orchestration polling, MCP lookups) set their own, longer timeouts.
 setDefaultTimeout(60 * 1000);
 
 Before({ tags: '@integration' }, async function () {

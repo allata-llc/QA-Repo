@@ -1,7 +1,8 @@
 @integration @cope @gateway-api
 Feature: Cope gateway API contract
-  Black-box checks of the gateway and polling behaviour described in docs/test_cases.md
-  (sections 1 and 8). Orchestrator and cache behaviour lives in features/orchestrator.
+  Black-box checks of the gateway and polling behaviour: authentication, payload validation,
+  SSRF protection, polling and prompt injection. Orchestrator and cache behaviour lives in
+  features/orchestrator.
 
   Background:
     Given the Cope gateway integration is configured

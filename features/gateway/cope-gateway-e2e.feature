@@ -6,7 +6,7 @@ Feature: Cope pipeline end-to-end through the gateway
   Background:
     Given the Cope gateway integration is configured
 
-  @headless @batch
+  @batch
   Scenario: Submit four master-file addresses and report successful, unmatched and failed counts
     When I submit these addresses from the master address file through the cope gateway:
       | address                                         | outcome    | reason                  |
