@@ -5,8 +5,9 @@ Automated tests for the Cope property-data pipeline: the Cope **gateway** (submi
 lookups. Scenarios are written in Gherkin and run with [Cucumber.js](https://github.com/cucumber/cucumber-js);
 HTTP calls use Node's `fetch` and Playwright's API request client (no browser is launched).
 
-All scenarios run against **deployed** environments (dev by default). Nothing is mocked except the
-pure logic covered by the unit tests.
+All scenarios run against **deployed** environments, configured entirely through environment
+variables (see [section 2](#2-authentication-and-configuration)). Nothing is mocked except the pure
+logic covered by the unit tests.
 
 ## Contents
 
@@ -24,9 +25,11 @@ pure logic covered by the unit tests.
 
 - **Node.js 22 LTS** (minimum 21: `npm run test:unit` uses a glob in `node --test`, which older
   versions don't support).
-- Outbound HTTPS access to `login.microsoftonline.com`, the gateway host and the MCP host.
-- The Cope test client secret (see [section 2](#2-authentication-and-configuration)). It is only
-  needed for the Cope suites; the unit, validation and MCP suites run without it.
+- Outbound HTTPS access to `login.microsoftonline.com`, the gateway host, the MCP host and
+  `httpbin.org` (callback target).
+- A test app registration with the `Submit` and `Polling` roles on the gateway API, and its client
+  secret (see [section 2](#2-authentication-and-configuration)). These are only needed for the Cope
+  suites; the unit, validation and MCP suites run without them.
 
 ### Install
 
@@ -35,8 +38,9 @@ npm ci
 Copy-Item .env.example .env      # macOS/Linux: cp .env.example .env
 ```
 
-Fill in `COPE_CLIENT_SECRET` in `.env`. The file is git-ignored and loaded automatically by
-`support/world.js` through `dotenv`. Environment variables that are already set take precedence over `.env`.
+Replace every `<placeholder>` in `.env` with the values for your environment. The file is git-ignored
+and loaded automatically by `support/world.js` through `dotenv`. Environment variables that are already
+set take precedence over `.env`.
 
 You don't need to install Playwright browsers: the suites only use Playwright's HTTP client.
 
@@ -45,8 +49,8 @@ You don't need to install Playwright browsers: the suites only use Playwright's 
 ```powershell
 npm run test:unit        # pure logic, no network
 npm run test:validate    # every feature file binds to step definitions
-npm run test:integration:mcp
-npm run test:integration:cope-e2e   # needs COPE_CLIENT_SECRET
+npm run test:integration:mcp        # needs MCP_SERVER_URL
+npm run test:integration:cope-e2e   # needs all COPE_* settings
 ```
 
 To run a single scenario or tag, pass Cucumber arguments after `--`:
@@ -68,35 +72,64 @@ session, MFA or interactive login to expire. A fresh token is requested for ever
 Token request: `POST https://login.microsoftonline.com/{COPE_TENANT_ID}/oauth2/v2.0/token` with
 scope `api://{COPE_API_ID}/.default`.
 
-| Variable | Required | Secret | Purpose | Default (dev) |
-| --- | --- | --- | --- | --- |
-| `COPE_CLIENT_SECRET` | **Yes** (Cope suites) | **Yes** | Client secret of the test app registration | none |
-| `COPE_TENANT_ID` | No | No | Entra tenant ID | `03e832ce-094d-4423-b864-c11e2a626509` |
-| `COPE_CLIENT_ID` | No | No | Application (client) ID of the test app registration | `7001531c-5800-47e6-bf98-5edb7a883817` |
-| `COPE_API_ID` | No | No | Application ID of the gateway API (used to build the token scope) | `6eb59948-6e24-4124-8383-3acbafcd0160` |
-| `COPE_SUBMIT_URL` | No | No | Gateway submit endpoint | `https://func-sn-data-dev-gateway.azurewebsites.net/api/submit` |
-| `COPE_CALLBACK_URL` | No | No | Callback URL sent with each submission | `https://httpbin.org/post` |
-| `MCP_SERVER_URL` | No | No | MCP server endpoint (MCP suite only; **no auth**) | `https://func-sn-data-dev-mcp.azurewebsites.net/mcp` |
+### Test app registration and roles
 
-Defaults live in `src/services/cope-gateway.js` and `step-definitions/integration.steps.js`.
+The gateway API app registration exposes two **application roles**. The test app registration
+needs both:
 
-**Targeting production.** During development the same tenant and client ID were used with these
-prod values (confirm before relying on them):
-
-| Variable | Prod value |
+| Role | Needed for |
 | --- | --- |
-| `COPE_API_ID` | `04dad64f-2a25-4e8b-b587-699fe0fb9064` |
-| `COPE_SUBMIT_URL` | `https://func-sn-data-prod-gateway.azurewebsites.net/api/submit` |
+| `Submit` | `POST` to the submit endpoint |
+| `Polling` | `GET` on the status URL returned by the submit |
 
-Keep in mind that the gateway suites submit real requests and the API suite sends deliberately
-malicious payloads (SSRF, injection, oversized bodies). Agree on this with the service owners before
-pointing the suites at production.
+One-time setup per environment, done by an Entra ID administrator:
+
+1. Create (or reuse) an app registration for the tests and add a client secret. Its
+   *Application (client) ID* becomes `COPE_CLIENT_ID` and the secret becomes `COPE_CLIENT_SECRET`.
+2. On the test app registration, open *API permissions > Add a permission > My APIs*, select the
+   gateway API, choose *Application permissions*, and tick `Submit` and `Polling`.
+3. Click *Grant admin consent*. Until consent is granted, the role assignment is not active.
+
+The same assignment with the Azure CLI:
+
+```powershell
+$api    = az ad sp show --id <gateway-api-app-id> | ConvertFrom-Json
+$client = az ad sp show --id <test-client-app-id> | ConvertFrom-Json
+foreach ($role in 'Submit', 'Polling') {
+  $roleId = ($api.appRoles | Where-Object value -eq $role).id
+  az rest --method POST `
+    --url "https://graph.microsoft.com/v1.0/servicePrincipals/$($client.id)/appRoleAssignments" `
+    --body (@{ principalId = $client.id; resourceId = $api.id; appRoleId = $roleId } | ConvertTo-Json)
+}
+```
+
+If the roles are missing, the token request still succeeds, but the gateway rejects every call with
+`401`/`403`. Only the two "submitting without valid credentials" scenarios still pass, because
+they expect a rejection. Every scenario that submits a real request fails.
+
+### Settings
+
+All settings are required and have no defaults. If any are missing, the suite fails at its first
+step and lists every missing name. `.env.example` contains the full list with placeholders.
+
+| Variable | Secret | Used by | Purpose |
+| --- | --- | --- | --- |
+| `COPE_TENANT_ID` | No | Cope suites | Directory (tenant) ID of the Entra ID tenant that hosts the gateway API |
+| `COPE_CLIENT_ID` | No | Cope suites | Application (client) ID of the test app registration |
+| `COPE_CLIENT_SECRET` | **Yes** | Cope suites | Client secret of the test app registration |
+| `COPE_API_ID` | No | Cope suites | Application (client) ID of the gateway API app registration; the token scope is `api://<id>/.default` |
+| `COPE_SUBMIT_URL` | No | Cope suites | Gateway submit endpoint, e.g. `https://<gateway-host>/api/submit` |
+| `COPE_CALLBACK_URL` | No | Cope suites | Callback URL sent with each submission. Any public HTTPS endpoint that accepts a `POST`, e.g. `https://httpbin.org/post` |
+| `MCP_SERVER_URL` | No | MCP suite | MCP server endpoint, e.g. `https://<mcp-host>/mcp` (**no auth**) |
+
+Use one set of values per target environment (dev, stage, prod). Keep in mind that the gateway suites
+submit real requests and the API suite sends deliberately malicious payloads (SSRF, injection,
+oversized bodies). Agree on this with the service owners before pointing the suites at production.
 
 **Operational notes**
 
-- The test app registration needs permission (app role) on the gateway API, with admin consent.
-  A `Token request failed: HTTP 400/401` error usually means the secret is wrong or expired, or the
-  permission is missing.
+- `Token request failed: HTTP 400/401` means the tenant, client ID or secret is wrong, or the secret
+  has expired. A `401`/`403` from the gateway itself means the roles above are missing or not consented.
 - **Client secrets expire.** Note the expiry date in Entra ID and rotate the secret, both in `.env`
   and in the CI secret store, before then.
 - Never commit `.env` or the secret. In CI, store it as a secret variable (see [section 4](#4-cicd-integration)).
@@ -108,15 +141,15 @@ pointing the suites at production.
 Each suite has its own npm script and is selected by a Cucumber tag. Scenario counts below are as of
 handover.
 
-| Suite | Command | Feature file | Scenarios | Needs secret | Typical duration |
+| Suite | Command | Feature file | Scenarios | Needs | Typical duration |
 | --- | --- | --- | --- | --- | --- |
-| Unit | `npm run test:unit` | `tests/unit/*.test.js` | 10 tests | No | seconds |
-| Feature validation | `npm run test:validate` | all | all (dry run) | No | seconds |
-| MCP server | `npm run test:integration:mcp` | `features/mcp/mcp-server.integration.feature` | 7 | No | < 1 min |
-| Cope pipeline E2E | `npm run test:integration:cope-e2e` | `features/gateway/cope-gateway-e2e.feature` | 1 | Yes | a few min |
-| Cope gateway API contract | `npm run test:integration:cope-api` | `features/gateway/cope-gateway-api.feature` | 36 | Yes | several min |
-| Cope orchestrator | `npm run test:integration:cope-orchestrator` | `features/orchestrator/cope-orchestrator.feature` | 7 | Yes | several min |
-| Cope callback failures | `npm run test:integration:cope-callback` | `features/callback/cope-callback.feature` | 4 | Yes | several min |
+| Unit | `npm run test:unit` | `tests/unit/*.test.js` | 10 tests | nothing | seconds |
+| Feature validation | `npm run test:validate` | all | all (dry run) | nothing | seconds |
+| MCP server | `npm run test:integration:mcp` | `features/mcp/mcp-server.integration.feature` | 7 | `MCP_SERVER_URL` | < 1 min |
+| Cope pipeline E2E | `npm run test:integration:cope-e2e` | `features/gateway/cope-gateway-e2e.feature` | 1 | `COPE_*` | a few min |
+| Cope gateway API contract | `npm run test:integration:cope-api` | `features/gateway/cope-gateway-api.feature` | 36 | `COPE_*` | several min |
+| Cope orchestrator | `npm run test:integration:cope-orchestrator` | `features/orchestrator/cope-orchestrator.feature` | 7 | `COPE_*` | several min |
+| Cope callback failures | `npm run test:integration:cope-callback` | `features/callback/cope-callback.feature` | 4 | `COPE_*` | several min |
 
 `npm run test:integration` runs every integration scenario (all of the above except unit and
 validation) in one go.
@@ -169,17 +202,23 @@ asserts that the orchestration still completes and the result is still available
 Callback retries and backoff are **not** asserted, because the callback target is a public echo
 service the tests can't inspect.
 
-### Test data
+### Test data and data-dependent expectations
 - `test-data/addresses.json`: the master address file. Scenarios refer to addresses by line 1, and
   the lookup fails loudly if an address is missing.
+- Some expectations depend on the upstream property data rather than on configuration, for example
+  the E2E breakdown (which addresses are matched, `not_found` or `address_mismatch`) and the
+  NYC/NJ records in the MCP suite. If the upstream data changes, update the expected values in the
+  feature files.
+- The callback suite uses `httpbin.org/status/<code>` as a callback that fails on purpose. That
+  target is hardcoded in `features/callback/cope-callback.feature`, independent of `COPE_CALLBACK_URL`.
 
 ### Reports
 - Console: Cucumber's progress output. The Cope E2E suite also prints a successful/unmatched/failed
   summary (and writes it to the job summary when running in GitHub Actions).
 - JUnit XML, for CI test tabs: append `-- --format junit:reports/<name>.xml` to any Cucumber
   script. The `reports/` folder must exist first.
-- HTML: `npm run report` runs **all** feature files (including the live Cope suites, so it needs the
-  secret) and writes `reports/cucumber-report.html`.
+- HTML: `npm run report` runs **all** feature files (including the live Cope suites, so it needs
+  every setting) and writes `reports/cucumber-report.html`.
 
 ---
 
@@ -196,8 +235,8 @@ drop-in files:
 ### What any pipeline needs
 
 1. **Node 22** and `npm ci`. No Playwright browser install is needed.
-2. **`COPE_CLIENT_SECRET` as a secret**, plus optional overrides from the table in
-   [section 2](#2-authentication-and-configuration). Keep one set of values per target environment.
+2. **All settings from [section 2](#2-authentication-and-configuration)**, with `COPE_CLIENT_SECRET`
+   stored as a secret. Keep one set of values per target environment.
 3. **One step per suite**, using the npm scripts in [section 3](#3-test-suites). Recommended grouping:
    - Fast, no secret, every commit/PR: `test:unit`, `test:validate`.
    - Live, no secret: `test:integration:mcp`.
@@ -215,9 +254,10 @@ drop-in files:
 Use the [`ci-examples/azure-pipelines.yml`](ci-examples/azure-pipelines.yml) reference as a starting point:
 
 1. **Variable group per environment.** In *Pipelines > Library*, create `cope-qa-dev` (and later
-   `cope-qa-stage`, `cope-qa-prod`) containing `COPE_CLIENT_SECRET` (click the lock icon to mark it
-   secret) and any overrides (`COPE_SUBMIT_URL`, `COPE_API_ID`, `MCP_SERVER_URL`, ...). Authorize the
-   group for the pipeline. Alternatively, link the group to an Azure Key Vault that holds the secret.
+   `cope-qa-stage`, `cope-qa-prod`) containing every setting from
+   [section 2](#2-authentication-and-configuration). Click the lock icon on `COPE_CLIENT_SECRET` to mark
+   it secret. Authorize the group for the pipeline. Alternatively, link the group to an Azure Key
+   Vault that holds the secret.
 2. **Map the secret explicitly.** ADO does not expose secret variables to scripts automatically. Each
    step that runs a Cope suite needs:
    ```yaml
@@ -249,8 +289,8 @@ development. To reuse it, copy it to `.github/workflows/ci.yml`. Its design:
   suites as sequential steps).
 - Runs on push and PR to `main`, twice daily (04:30 and 12:30 UTC) and on manual dispatch with an
   `environment` input.
-- `COPE_CLIENT_SECRET` is a secret in a GitHub Environment (`dev`, ...). Overrides are environment or
-  repository variables with the same names.
+- `COPE_CLIENT_SECRET` is a secret in a GitHub Environment (`dev`, ...). The other settings are
+  variables with the same names in that environment.
 - A `preflight` job detects whether the secret is configured. If it isn't, the Cope job is *skipped*
   instead of failing. This indirection is needed because `secrets` can't be read in `if:` conditions.
 - The later Cope steps use `if: ${{ !cancelled() }}`, so every suite reports even when an earlier

@@ -1,6 +1,6 @@
 @integration @mcp
 Feature: MCP server integration
-  Validate the MCP server exposed by allata-llc/mcp-server.
+  Validate the public-records MCP server: session setup, tool listing and the lookup tools.
 
   Background:
     Given the MCP server integration is configured

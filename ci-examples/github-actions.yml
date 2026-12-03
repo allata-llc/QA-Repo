@@ -11,11 +11,9 @@ name: CI
 # This indirection is required because the "secrets" context is NOT available in "if:".
 # Nothing uses continue-on-error: a failing test always fails its job.
 #
-# Environment-specific config (gateway URL, client/tenant/API IDs, secret) is read from a
-# GitHub Environment (Settings > Environments) via the "environment" input, so the same
-# jobs can target dev/stage/prod later just by adding environments with the same
-# variable/secret names and different values. Only "dev" exists today - add
-# "stage"/"prod" GitHub Environments when those are ready, no workflow changes needed.
+# Environment-specific config (gateway URL, client/tenant/API IDs, callback URL, MCP URL and
+# the secret) is read from a GitHub Environment (Settings > Environments) via the "environment"
+# input. All values are required; the tests have no built-in defaults.
 run-name: "CI (${{ inputs.environment || 'dev' }} environment)"
 
 permissions:
@@ -105,7 +103,7 @@ jobs:
 
   integration:
     name: "Integration Tests (MCP server) [${{ inputs.environment || 'dev' }}]"
-    # Calls the deployed MCP server over HTTP; set the MCP_SERVER_URL repo variable to target another one.
+    # Calls the deployed MCP server over HTTP (MCP_SERVER_URL environment variable).
     timeout-minutes: 10
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'dev' }}
@@ -119,13 +117,13 @@ jobs:
 
       - name: Run MCP server integration tests
         env:
-          MCP_SERVER_URL: ${{ vars.MCP_SERVER_URL || 'https://func-sn-data-dev-mcp.azurewebsites.net/mcp' }}
+          MCP_SERVER_URL: ${{ vars.MCP_SERVER_URL }}
         run: npm run test:integration:mcp
 
   cope-pipeline-e2e:
     name: "Cope Pipeline E2E (gateway submit + poll) [${{ inputs.environment || 'dev' }}]"
     # Submits a property request through the Cope gateway and polls the orchestration until it
-    # completes - the same flow used manually on dev and prod. Requires COPE_CLIENT_SECRET.
+    # completes. Requires COPE_CLIENT_SECRET.
     needs: preflight
     if: ${{ needs.preflight.outputs.has_gateway == 'true' }}
     timeout-minutes: 90
@@ -133,10 +131,11 @@ jobs:
     environment: ${{ inputs.environment || 'dev' }}
     env:
       COPE_CLIENT_SECRET: ${{ secrets.COPE_CLIENT_SECRET }}
-      COPE_CLIENT_ID: ${{ vars.COPE_CLIENT_ID || '7001531c-5800-47e6-bf98-5edb7a883817' }}
-      COPE_TENANT_ID: ${{ vars.COPE_TENANT_ID || '03e832ce-094d-4423-b864-c11e2a626509' }}
-      COPE_API_ID: ${{ vars.COPE_API_ID || '6eb59948-6e24-4124-8383-3acbafcd0160' }}
-      COPE_SUBMIT_URL: ${{ vars.COPE_SUBMIT_URL || 'https://func-sn-data-dev-gateway.azurewebsites.net/api/submit' }}
+      COPE_CLIENT_ID: ${{ vars.COPE_CLIENT_ID }}
+      COPE_TENANT_ID: ${{ vars.COPE_TENANT_ID }}
+      COPE_API_ID: ${{ vars.COPE_API_ID }}
+      COPE_SUBMIT_URL: ${{ vars.COPE_SUBMIT_URL }}
+      COPE_CALLBACK_URL: ${{ vars.COPE_CALLBACK_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

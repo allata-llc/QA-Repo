@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { Given, When, Then } = require('@cucumber/cucumber');
 
-const mcpUrl = () => process.env.MCP_SERVER_URL || 'https://func-sn-data-dev-mcp.azurewebsites.net/mcp';
+const mcpUrl = () => process.env.MCP_SERVER_URL?.trim();
 
 // The deployed server can be slow on a cold start or a slow upstream lookup.
 const MCP_REQUEST_TIMEOUT_MS = 120 * 1000;
@@ -44,6 +44,7 @@ async function sendMcpRequest(world, request) {
 Given('the MCP server integration is configured', function () {
   assert.ok(this.request, 'Integration request context was not initialized');
   this.mcpUrl = mcpUrl();
+  assert.ok(this.mcpUrl, 'Missing required setting MCP_SERVER_URL. See README.md section 2.');
 });
 
 When('I initialize an MCP session', { timeout: MCP_STEP_TIMEOUT_MS }, async function () {

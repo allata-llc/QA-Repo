@@ -4,10 +4,11 @@
 #
 # Prerequisites in Azure DevOps:
 #   - A variable group per environment named "cope-qa-<environment>" (e.g. cope-qa-dev)
-#     under Pipelines > Library, authorized for this pipeline, containing:
-#       COPE_CLIENT_SECRET  (secret - required for the Cope suites)
-#       COPE_TENANT_ID, COPE_CLIENT_ID, COPE_API_ID, COPE_SUBMIT_URL, MCP_SERVER_URL
-#       (optional - the code falls back to the dev values when they are not set)
+#     under Pipelines > Library, authorized for this pipeline, containing ALL of:
+#       COPE_CLIENT_SECRET  (mark as secret)
+#       COPE_TENANT_ID, COPE_CLIENT_ID, COPE_API_ID, COPE_SUBMIT_URL, COPE_CALLBACK_URL,
+#       MCP_SERVER_URL
+#     There are no defaults; a missing value fails the suite with the list of missing names.
 #   - Agents need outbound HTTPS to login.microsoftonline.com, the gateway host and the MCP host.
 
 parameters:
@@ -90,7 +91,7 @@ jobs:
       - script: npm ci
         displayName: Install dependencies
       # MCP_SERVER_URL comes from the variable group (non-secret variables are exposed as
-      # environment variables automatically); unset falls back to the dev MCP server.
+      # environment variables automatically).
       - script: |
           mkdir -p reports
           npm run test:integration:mcp -- --format junit:reports/mcp.xml
