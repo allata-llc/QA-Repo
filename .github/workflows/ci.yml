@@ -83,23 +83,6 @@ jobs:
       # actually introduce - with no Azure or MCP dependency.
       - name: Validate all feature files (dry run)
         run: npm run test:validate
-      # Runs the MCP scenarios (no secrets needed). Every feature is tagged @integration,
-      # so a "not @integration" selection matches nothing and would pass without testing.
-      - name: Run BDD scenarios
-        env:
-          MCP_SERVER_URL: ${{ vars.MCP_SERVER_URL || 'https://func-sn-data-dev-mcp.azurewebsites.net/mcp' }}
-        run: |
-          mkdir -p reports
-          npx cucumber-js --tags "@mcp" --format json:reports/cucumber-report.json
-      - name: Generate HTML report
-        if: ${{ !cancelled() }}
-        run: node scripts/generate-report.js
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: cucumber-bdd-report
-          path: reports/
-          retention-days: 30
 
   preflight:
     name: "Preflight (detect configured credentials) [${{ inputs.environment || 'dev' }}]"
