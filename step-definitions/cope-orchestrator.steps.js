@@ -25,14 +25,14 @@ async function submitAndWait(world, addresses, timeoutMs) {
   world.orchResults = status.output?.results ?? [];
 }
 
-When('I submit {int} addresses that have never been submitted before and wait for the results', { timeout: 20 * 60 * 1000 }, async function (count) {
+When('I submit {int} addresses that have never been submitted before and wait for the results', { timeout: 5 * 60 * 1000 }, async function (count) {
   const used = new Set();
-  await submitAndWait(this, Array.from({ length: count }, () => newAddress(used)), 15 * 60 * 1000);
+  await submitAndWait(this, Array.from({ length: count }, () => newAddress(used)), 180 * 1000);
 });
 
-When('I submit a new address, the cached address {string} and another new address in that order and wait for the results', { timeout: 20 * 60 * 1000 }, async function (cachedLine1) {
+When('I submit a new address, the cached address {string} and another new address in that order and wait for the results', { timeout: 5 * 60 * 1000 }, async function (cachedLine1) {
   const used = new Set();
-  await submitAndWait(this, [newAddress(used), masterRecord(cachedLine1), newAddress(used)], 15 * 60 * 1000);
+  await submitAndWait(this, [newAddress(used), masterRecord(cachedLine1), newAddress(used)], 180 * 1000);
 });
 
 Then('{int} results come back and none are served from the cache', function (count) {

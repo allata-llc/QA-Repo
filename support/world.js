@@ -1,6 +1,5 @@
 const { setWorldConstructor, Before, After, setDefaultTimeout } = require('@cucumber/cucumber');
 const playwright = require('playwright');
-const { ServiceBusClient } = require('@azure/service-bus');
 require('dotenv').config();
 
 class CustomWorld {
@@ -8,9 +7,6 @@ class CustomWorld {
     this.request = null;
     this.mcpSessionId = null;
     this.mcpResponse = null;
-    this.serviceBusClient = null;
-    this.serviceBusSender = null;
-    this.pipelineMessage = null;
   }
 }
 
@@ -25,6 +21,4 @@ Before({ tags: '@integration' }, async function () {
 
 After(async function () {
   if (this.request) await this.request.dispose();
-  if (this.serviceBusSender) await this.serviceBusSender.close();
-  if (this.serviceBusClient) await this.serviceBusClient.close();
 });

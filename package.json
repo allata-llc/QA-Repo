@@ -14,7 +14,6 @@
     "test:integration:cope-api": "npx cucumber-js --tags @gateway-api",
     "test:integration:cope-orchestrator": "npx cucumber-js --tags @orchestrator",
     "test:integration:cope-callback": "npx cucumber-js --tags @callback",
-    "verify:storage": "node scripts/verify-storage-sas.js",
     "test:bdd:report": "node -e \"require('fs').mkdirSync('reports', { recursive: true })\" && npx cucumber-js --format json:reports/cucumber-report.json && node scripts/generate-report.js",
     "report": "npm run test:bdd:report"
   },
@@ -23,9 +22,6 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "@azure/identity": "^4.4.1",
-    "@azure/service-bus": "^7.9.4",
-    "@azure/storage-blob": "^12.24.0",
     "@cucumber/cucumber": "^8.8.0",
     "@types/node": "^26.2.0",
     "dotenv": "^16.4.5",

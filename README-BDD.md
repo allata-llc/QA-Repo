@@ -21,75 +21,38 @@ Run the BDD scenarios (Cucumber):
 npm run test:bdd
 ```
 
-Browser scenarios have been replaced by the Azure Service Bus / Blob integration
-scenarios, which are opt-in via the `@integration` tag.
+Browser scenarios have been replaced by API scenarios (Cope gateway, orchestrator, callback and MCP),
+which are opt-in via the `@integration` tag.
 
-Install the integration dependencies and create local configuration:
+Install the dependencies and create local configuration:
 
 ```powershell
 npm install
 Copy-Item .env.example .env
 ```
 
-Start the MCP server from its cloned repository:
+The MCP scenarios call the deployed MCP server (`MCP_SERVER_URL`, default
+`https://func-sn-data-dev-mcp.azurewebsites.net/mcp`). Run them with:
 
 ```powershell
-cd ..\mcp-server
-hatch env create
-hatch run start
-```
-
-The MCP integration expects:
-
-```text
-MCP_SERVER_URL=http://127.0.0.1:7071/mcp
-```
-
-Run MCP scenarios with:
-
-```powershell
-cd ..\AgenticAI
 npm run test:integration:mcp
 ```
 
 Notes
-- Feature files live in `features/`, grouped by area (`gateway`, `orchestrator`, `mcp`).
+- Feature files live in `features/`, grouped by area (`gateway`, `orchestrator`, `callback`, `mcp`).
 - Cucumber World and hooks are in `support/world.js`; `cucumber.js` holds the paths and `require` globs.
-- Step definitions are in `step-definitions/`; integration steps are isolated in `integration.steps.js`.
-- `src/services/` holds the clients and domain logic the steps call, `src/helpers/` the generic utilities they build on, and `src/pages/` the Playwright page objects.
+- Step definitions are in `step-definitions/`; the MCP steps are in `integration.steps.js`.
+- `src/services/` holds the clients and domain logic the steps call.
 - Test data is in `test-data/` and unit tests in `tests/unit/`.
 
-## CI/CD (GitHub Actions)
+## Gateway authentication
 
-## Microsoft authentication
+The Cope gateway scenarios use the OAuth **client-credentials** flow with a dedicated app registration. No user signs in, so there is no session or MFA to expire.
 
-There are two different auth problems here, and conflating them is what caused the expiring-session failures. Neither solution below has anything that expires.
-
-### 1. Service Bus / Blob Storage - GitHub OIDC federated identity
-
-The SDK-based tests never use a user session. The job requests a short-lived token from GitHub and exchanges it with Entra at run time (`src/helpers/azure-credential.js`). Nothing is stored, so nothing can go stale. Client secrets are still accepted as a fallback, but they expire (24 months max), so OIDC is preferred.
-
-One-time setup on the app registration:
-
-```powershell
-az ad app federated-credential create --id <APP_OBJECT_ID> --parameters '{
-  "name": "github-agenticai-main",
-  "issuer": "https://token.actions.githubusercontent.com",
-  "subject": "repo:<owner>/<repo>:ref:refs/heads/main",
-  "audiences": ["api://AzureADTokenExchange"]
-}'
-```
-
-Add a second credential with `"subject": "repo:<owner>/<repo>:pull_request"` so PR runs work too. Then set `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` as repository variables (no secret needed) and grant the service principal `Azure Service Bus Data Sender` on the queue and `Storage Blob Data Reader` on the container. The workflow already declares `permissions: id-token: write`.
-
-### 2. Fallback when you don't have Entra admin rights
-
-Creating an app registration is usually self-service, but granting it RBAC on the Service Bus namespace and storage account is not. If you can't get that done, the SDK steps accept long-lived shared secrets instead:
-
-- `SERVICE_BUS_CONNECTION` - a Service Bus connection string.
-- `STORAGE_SAS_URL` - the blob endpoint with a SAS query string appended, or `STORAGE_CONNECTION_STRING`.
-
-This is a deliberate trade-down: unlike OIDC these are bearer secrets that live in GitHub until someone rotates them. Scope them as tightly as the resource allows - a **Send-only** Service Bus authorization rule rather than `RootManageSharedAccessKey`, and a **container-scoped, read/list-only** SAS rather than the storage account key. Move to OIDC once an admin can assign the roles.
+- Set `COPE_CLIENT_SECRET` in `.env` locally, or as a secret in the GitHub Environment `dev` in CI.
+- `COPE_TENANT_ID`, `COPE_CLIENT_ID`, `COPE_API_ID`, `COPE_SUBMIT_URL` and `COPE_CALLBACK_URL` are optional overrides; their defaults are in `src/services/cope-gateway.js`.
+- The client secret has an expiry date. Rotate it before it expires.
+- The MCP scenarios need no credentials.
 
 ## CI/CD (GitHub Actions)
 
@@ -97,29 +60,27 @@ A single workflow, **`.github/workflows/ci.yml`**, runs all jobs (`copilot-setup
 is separate - it's the file GitHub's Copilot coding agent uses to prep its own sandbox, not
 a test job).
 
-Every test job runs on each push/PR to `main`, plus a nightly run at 06:00 UTC to catch
-environment drift on quiet days.
+Every test job runs on each push/PR to `main`, plus scheduled runs at 04:30 and 12:30 UTC
+to catch environment drift on quiet days.
 
-- **`unit`** - `npm run test:unit` (`node --test`) over `tests/unit/`. Pure logic: Service Bus payload building.
+- **`unit`** - `npm run test:unit` (`node --test`) over `tests/unit/`. Pure logic, no network.
 - **`bdd`** - `npm run test:validate`, a Cucumber `--dry-run` that parses every feature file
   and binds each step to a definition without executing it, so undefined/ambiguous/renamed
-  steps fail the build. Then runs the non-`@integration` scenarios.
-- **`integration`** - MCP server tests. Needs `ORG_REPO_TOKEN`
-  (read access to the private `allata-llc/mcp-server` repo); skips rather than fails when
-  absent, e.g. on fork PRs.
-- **`cope-pipeline-e2e`** - `test:integration:cope-e2e`, the browserless end-to-end scenario
-  (Service Bus -> Foundry -> Blob) over the Azure SDK. No browser, no user sign-in, no MFA.
-  This is the job that proves the pipeline works.
+  steps fail the build.
+- **`integration`** - MCP server tests against the deployed MCP server. No credentials needed.
+- **`cope-pipeline-e2e`** - the Cope gateway scenarios: live end-to-end submit and poll,
+  gateway API contract, orchestrator, and callback failure tests. Needs `COPE_CLIENT_SECRET`.
 
-A **`preflight`** job reports which credential sets are configured and publishes them as job
-outputs; credential-dependent jobs gate on those outputs, so an unconfigured job is
+A **`preflight`** job reports whether `COPE_CLIENT_SECRET` is configured and publishes it as a
+job output; `cope-pipeline-e2e` gates on that output, so an unconfigured job is
 **skipped** (a skipped job does not fail the run) instead of failing with a
 missing-credentials error. This indirection is necessary because the `secrets` context is
 not available in job or step `if:` conditions. Nothing uses `continue-on-error` - a failing
 test always fails its job.
 
-Workflows set default values for `SERVICE_BUS_NAMESPACE_FQDN` and `STORAGE_ACCOUNT_URL`,
-overridable with repository variables of the same names.
+The gateway URL and IDs default to the dev values and can be overridden with repository
+or environment variables of the same names (`COPE_SUBMIT_URL`, `COPE_CLIENT_ID`,
+`COPE_TENANT_ID`, `COPE_API_ID`, `MCP_SERVER_URL`).
 
 All jobs read an `environment` input (`dev`/`stage`/`prod`, default `dev`) so
 environment-specific variables/secrets can be configured per GitHub Environment (Settings >

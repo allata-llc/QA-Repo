@@ -5,30 +5,21 @@ name: CI
 # playwright.yml). copilot-setup-steps.yml stays separate - it's the special
 # file GitHub's Copilot coding agent uses to prep its own sandbox, not a test job.
 #
-# Microsoft auth is handled so that nothing in this pipeline can expire:
-#
-#   Service Bus / Blob (machine-to-machine) -> GitHub OIDC federated identity. The job
-#   requests a short-lived token from GitHub and exchanges it with Entra at run time. There
-#   is no stored secret and no session, so it cannot go stale. Client secrets are still
-#   accepted as a fallback, but they expire (max 24 months) and OIDC is preferred.
-#
-# All test jobs therefore run on every push/PR. Credential-dependent jobs are gated on the
-# "preflight" job, which reports which secrets are configured, so an unconfigured job is
-# SKIPPED (a skipped job does not fail the run) instead of failing on missing credentials.
+# The gateway scenarios authenticate with a dedicated app's client secret
+# (COPE_CLIENT_SECRET). The job that needs it is gated on the "preflight" job, which
+# reports whether the secret is configured, so an unconfigured job is SKIPPED (a skipped
+# job does not fail the run) instead of failing on a missing credential.
 # This indirection is required because the "secrets" context is NOT available in "if:".
 # Nothing uses continue-on-error: a failing test always fails its job.
 #
-# Environment-specific config (Service Bus namespace, storage account, queue
-# names, sibling-repo ref, Azure credentials) is read from a GitHub Environment
-# (Settings > Environments) via the "environment" input, so the same jobs can
-# target dev/stage/prod later just by adding environments with the same
+# Environment-specific config (gateway URL, client/tenant/API IDs, secret) is read from a
+# GitHub Environment (Settings > Environments) via the "environment" input, so the same
+# jobs can target dev/stage/prod later just by adding environments with the same
 # variable/secret names and different values. Only "dev" exists today - add
 # "stage"/"prod" GitHub Environments when those are ready, no workflow changes needed.
 run-name: "CI (${{ inputs.environment || 'dev' }} environment)"
 
-# Required for the OIDC token request; contents:read is the usual companion.
 permissions:
-  id-token: write
   contents: read
 
 on:
@@ -90,65 +81,31 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'dev' }}
     outputs:
-      has_azure: ${{ steps.check.outputs.has_azure }}
-      has_data_access: ${{ steps.check.outputs.has_data_access }}
       has_gateway: ${{ steps.check.outputs.has_gateway }}
     steps:
       # Secrets can't be read in "if:" conditions, but they can be read as step env vars,
-      # so their presence is converted into job outputs for downstream jobs to gate on.
+      # so their presence is converted into a job output for downstream jobs to gate on.
       - id: check
         env:
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID || vars.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET || vars.AZURE_CLIENT_SECRET }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID || vars.AZURE_TENANT_ID }}
-          AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
-          SERVICE_BUS_CONNECTION: ${{ secrets.SERVICE_BUS_CONNECTION }}
-          STORAGE_SAS_URL: ${{ secrets.STORAGE_SAS_URL }}
-          STORAGE_CONNECTION_STRING: ${{ secrets.STORAGE_CONNECTION_STRING }}
           COPE_CLIENT_SECRET: ${{ secrets.COPE_CLIENT_SECRET }}
         run: |
-          # Federated identity - preferred, nothing stored and nothing expires.
-          has_azure=false
-          if [ -n "$AZURE_CLIENT_ID" ] && [ -n "$AZURE_TENANT_ID" ]; then
-            has_azure=true
-          elif [ -n "$AZURE_CREDENTIALS" ]; then
-            has_azure=true
-          fi
-
-          # Gateway client secret for the Cope end-to-end scenario.
           has_gateway=false
           if [ -n "$COPE_CLIENT_SECRET" ]; then
             has_gateway=true
           fi
 
-          # Shared-secret fallback for tenants where app registration/RBAC needs an admin.
-          has_shared_secret=false
-          if [ -n "$SERVICE_BUS_CONNECTION" ] && { [ -n "$STORAGE_SAS_URL" ] || [ -n "$STORAGE_CONNECTION_STRING" ]; }; then
-            has_shared_secret=true
-          fi
-
-          has_data_access=false
-          if [ "$has_azure" = "true" ] || [ "$has_shared_secret" = "true" ]; then
-            has_data_access=true
-          fi
+          echo "has_gateway=$has_gateway" >> "$GITHUB_OUTPUT"
 
           {
-            echo "has_azure=$has_azure"
-            echo "has_data_access=$has_data_access"
-            echo "has_gateway=$has_gateway"
-          } >> "$GITHUB_OUTPUT"
-
-          {
-            echo "| Credential set | Configured |"
+            echo "| Credential | Configured |"
             echo "| --- | --- |"
-            echo "| Azure federated identity (OIDC) | $has_azure |"
-            echo "| Connection string / SAS fallback | $has_shared_secret |"
-            echo "| Azure data-plane access (either of the above) | $has_data_access |"
+            echo "| COPE_CLIENT_SECRET (gateway) | $has_gateway |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          if [ "$has_data_access" != "true" ]; then
-            echo "::warning::No Azure data-plane credentials configured - the Azure jobs will be skipped. Set AZURE_CLIENT_ID/AZURE_TENANT_ID (OIDC), or SERVICE_BUS_CONNECTION plus STORAGE_SAS_URL."
+          if [ "$has_gateway" != "true" ]; then
+            echo "::warning::COPE_CLIENT_SECRET is not configured - the Cope pipeline E2E job will be skipped."
           fi
+
   integration:
     name: "Integration Tests (MCP server) [${{ inputs.environment || 'dev' }}]"
     # Calls the deployed MCP server over HTTP; set the MCP_SERVER_URL repo variable to target another one.
