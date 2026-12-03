@@ -54,7 +54,7 @@ When('I initialize an MCP session', { timeout: MCP_STEP_TIMEOUT_MS }, async func
     params: {
       protocolVersion: '2025-03-26',
       capabilities: {},
-      clientInfo: { name: 'agenticai-bdd-tests', version: '1.0.0' }
+      clientInfo: { name: 'cope-qa-tests', version: '1.0.0' }
     }
   });
 
@@ -133,5 +133,3 @@ Then('every MCP dataset is empty without errors', function () {
 Then('the MCP call is reported as a tool error', function () {
   assert.equal(this.mcpResponse?.result?.isError, true, `Expected isError=true, got ${JSON.stringify(this.mcpResponse).slice(0, 500)}`);
 });
-
-module.exports = {};

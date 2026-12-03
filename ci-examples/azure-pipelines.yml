@@ -40,8 +40,6 @@ schedules:
 
 variables:
   - group: cope-qa-${{ parameters.environment }}
-  - name: CUCUMBER_PUBLISH_QUIET
-    value: 'true'
 
 pool:
   vmImage: ubuntu-latest

@@ -1,31 +1,26 @@
 {
-  "name": "agenticai",
+  "name": "cope-qa-tests",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "install-browsers": "npx playwright install",
-    "test:unit": "node --test \"tests/unit/**/*.test.js\"",
-    "test:validate": "npx cucumber-js --dry-run",
-    "test:bdd": "npx cucumber-js --tags \"not @integration\"",
-    "test:integration": "npx cucumber-js --tags @integration",
-    "test:integration:mcp": "npx cucumber-js --tags @mcp",
-    "test:integration:cope-e2e": "npx cucumber-js --tags \"@cope and @live and not @ui\"",
-    "test:integration:cope-api": "npx cucumber-js --tags @gateway-api",
-    "test:integration:cope-orchestrator": "npx cucumber-js --tags @orchestrator",
-    "test:integration:cope-callback": "npx cucumber-js --tags @callback",
-    "test:bdd:report": "node -e \"require('fs').mkdirSync('reports', { recursive: true })\" && npx cucumber-js --format json:reports/cucumber-report.json && node scripts/generate-report.js",
-    "report": "npm run test:bdd:report"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "private": true,
+  "description": "BDD test suites for the Cope gateway, orchestrator, callback handling and MCP server",
   "type": "commonjs",
+  "engines": {
+    "node": ">=21"
+  },
+  "scripts": {
+    "test:unit": "node --test \"tests/unit/**/*.test.js\"",
+    "test:validate": "cucumber-js --dry-run",
+    "test:integration": "cucumber-js --tags @integration",
+    "test:integration:mcp": "cucumber-js --tags @mcp",
+    "test:integration:cope-e2e": "cucumber-js --tags \"@cope and @live\"",
+    "test:integration:cope-api": "cucumber-js --tags @gateway-api",
+    "test:integration:cope-orchestrator": "cucumber-js --tags @orchestrator",
+    "test:integration:cope-callback": "cucumber-js --tags @callback",
+    "report": "node -e \"require('fs').mkdirSync('reports', { recursive: true })\" && cucumber-js --format json:reports/cucumber-report.json && node scripts/generate-report.js"
+  },
   "devDependencies": {
     "@cucumber/cucumber": "^8.8.0",
-    "@types/node": "^26.2.0",
     "dotenv": "^16.4.5",
-    "exceljs": "^4.4.0",
     "playwright": "^1.62.1"
   }
 }
