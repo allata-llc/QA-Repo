@@ -1,0 +1,149 @@
+name: CI
+
+# The gateway scenarios authenticate with a dedicated app's client secret
+# (COPE_CLIENT_SECRET). The job that needs it is gated on the "preflight" job, which
+# reports whether the secret is configured, so an unconfigured job is SKIPPED (a skipped
+# job does not fail the run) instead of failing on a missing credential.
+# This indirection is required because the "secrets" context is NOT available in "if:".
+# Nothing uses continue-on-error: a failing test always fails its job.
+#
+# Environment-specific config (gateway URL, client/tenant/API IDs, callback URL, MCP URL and
+# the secret) is read from a GitHub Environment (Settings > Environments) via the "environment"
+# input. All values are required; the tests have no built-in defaults.
+run-name: "CI (${{ inputs.environment || 'dev' }} environment)"
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [ feature/new-documentation ]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment (source of vars/secrets)'
+        type: choice
+        options: [ dev, stage, prod ]
+        default: dev
+
+jobs:
+  unit:
+    name: "Unit Tests [${{ inputs.environment || 'dev' }}]"
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Install dependencies
+        run: npm ci
+      - name: Run unit tests
+        run: npm run test:unit
+
+  bdd:
+    name: "BDD Tests (Cucumber) [${{ inputs.environment || 'dev' }}]"
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Install dependencies
+        run: npm ci
+      # Parses every feature file and binds each step to a definition without executing
+      # anything. Catches undefined/ambiguous/renamed steps - the failure a push can
+      # actually introduce - with no Azure or MCP dependency.
+      - name: Validate all feature files (dry run)
+        run: npm run test:validate
+
+  preflight:
+    name: "Preflight (detect configured credentials) [${{ inputs.environment || 'dev' }}]"
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+    outputs:
+      has_gateway: ${{ steps.check.outputs.has_gateway }}
+    steps:
+      # Secrets can't be read in "if:" conditions, but they can be read as step env vars,
+      # so their presence is converted into a job output for downstream jobs to gate on.
+      - id: check
+        env:
+          COPE_CLIENT_SECRET: ${{ secrets.COPE_CLIENT_SECRET }}
+        run: |
+          has_gateway=false
+          if [ -n "$COPE_CLIENT_SECRET" ]; then
+            has_gateway=true
+          fi
+
+          echo "has_gateway=$has_gateway" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "| Credential | Configured |"
+            echo "| --- | --- |"
+            echo "| COPE_CLIENT_SECRET (gateway) | $has_gateway |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$has_gateway" != "true" ]; then
+            echo "::warning::COPE_CLIENT_SECRET is not configured - the Cope pipeline E2E job will be skipped."
+          fi
+
+  integration:
+    name: "Integration Tests (MCP server) [${{ inputs.environment || 'dev' }}]"
+    # Calls the deployed MCP server over HTTP (MCP_SERVER_URL environment variable).
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run MCP server integration tests
+        env:
+          MCP_SERVER_URL: ${{ vars.MCP_SERVER_URL }}
+        run: npm run test:integration:mcp
+
+  cope-pipeline-e2e:
+    name: "Cope Pipeline E2E (gateway submit + poll) [${{ inputs.environment || 'dev' }}]"
+    # Submits a property request through the Cope gateway and polls the orchestration until it
+    # completes. Requires COPE_CLIENT_SECRET.
+    needs: preflight
+    if: ${{ needs.preflight.outputs.has_gateway == 'true' }}
+    timeout-minutes: 90
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+    env:
+      COPE_CLIENT_SECRET: ${{ secrets.COPE_CLIENT_SECRET }}
+      COPE_CLIENT_ID: ${{ vars.COPE_CLIENT_ID }}
+      COPE_TENANT_ID: ${{ vars.COPE_TENANT_ID }}
+      COPE_API_ID: ${{ vars.COPE_API_ID }}
+      COPE_SUBMIT_URL: ${{ vars.COPE_SUBMIT_URL }}
+      COPE_CALLBACK_URL: ${{ vars.COPE_CALLBACK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Cope pipeline E2E (gateway)
+        run: npm run test:integration:cope-e2e
+
+      - name: Run Cope gateway API contract tests
+        if: ${{ !cancelled() }}
+        run: npm run test:integration:cope-api
+
+      - name: Run Cope orchestrator tests (cache, normalization, duplicates, partial failure)
+        if: ${{ !cancelled() }}
+        run: npm run test:integration:cope-orchestrator
+
+      - name: Run Cope callback failure tests
+        if: ${{ !cancelled() }}
+        run: npm run test:integration:cope-callback
